@@ -3025,7 +3025,11 @@ class CollectorService : AccessibilityService() {
             override fun store(bitmap: Bitmap, name: String, then: (Boolean) -> Unit) =
                 readerStore(bitmap, adapterRun, dryRun, alive, name, then)
 
-            override fun read(then: (Bitmap, List<GameScreens.Word>) -> Unit) {
+            override fun read(then: (Bitmap, List<GameScreens.Word>) -> Unit) = proRead(GameText::proWords, then)
+
+            override fun readArcana(then: (Bitmap, List<GameScreens.Word>) -> Unit) = proRead(GameText::proArcanaWords, then)
+
+            private fun proRead(ocr: (Bitmap) -> List<GameScreens.Word>, then: (Bitmap, List<GameScreens.Word>) -> Unit) {
                 if (!alive()) return
                 if (filesDir.usableSpace < 30L * 1024 * 1024) {
                     finish("Không đủ dung lượng để thu thập Pro")
@@ -3039,7 +3043,7 @@ class CollectorService : AccessibilityService() {
                     try {
                         io.execute {
                             val words = try {
-                                GameText.proWords(bitmap).filter { it.bottom < .97 }
+                                ocr(bitmap).filter { it.bottom < .97 }
                             } catch (_: Exception) {
                                 null
                             }

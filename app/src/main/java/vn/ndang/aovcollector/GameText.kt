@@ -34,6 +34,18 @@ object GameText {
     }
 
     /**
+     * Chuẩn bị while the arcana level ring is held: the "Đặc tính cơ bản Ngọc" panel and the arcana row under it read
+     * at 2x native size first ([ProArcanaPanel] takes a stat as first read), then the whole screen at half size, which
+     * still tells Chuẩn bị.
+     */
+    fun proArcanaWords(screen: Bitmap): List<GameScreens.Word> {
+        val ordinary = words(screen)
+        if (screen.width <= screen.height) return ordinary
+        val focused = rankingCrop(screen, ProArcanaPanel.LEFT, ProArcanaPanel.TOP, ProArcanaPanel.RIGHT, ProArcanaPanel.BOTTOM)
+        return focused + ordinary
+    }
+
+    /**
      * Statistics navigation needs the small gold link at full resolution. Only retry an unresolved landing
      * page's header; large accessibility containers remain evidence of the page, never tap targets.
      */

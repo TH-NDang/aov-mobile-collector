@@ -30,13 +30,23 @@ class ProSimpleReaderTest {
          * the card grid, as on a game answering slowly.
          */
         var restless: Int = 0,
-        val restlessAfter: Int = 0
+        val restlessAfter: Int = 0,
+        /** Presses of the arcana ring after which the game shows no "Đặc tính cơ bản Ngọc" panel. */
+        var bareHolds: Int = 0,
+        /** After a press of the ring the game leaves Chuẩn bị (as if it took the press for a tap). */
+        val leavesOnHold: Boolean = false
     ) : ProSimpleReader.Screen {
         var popup = false
         var proTab = false
         var offset = 0.0
         val applied = ArrayList<Int>()
         val photos = ArrayList<Pair<String, Int?>>()
+
+        /** Photos of the arcana panel, by the combo shown on Chuẩn bị. */
+        val arcanaPhotos = ArrayList<Pair<String, Int?>>()
+        var holds = 0
+        var holding = false
+        var left = false
         val notes = ArrayList<String>()
         var outcome: ProSimpleReader.Outcome? = null
 
@@ -51,7 +61,22 @@ class ProSimpleReaderTest {
 
         private fun buttonY(i: Int) = .41 + i * ProSimpleReader.PITCH - offset
 
-        private fun words(): List<GameScreens.Word> = if (!popup) {
+        /** The panel over Chuẩn bị while the ring is held: the combo shown adds its place to the physical attack. */
+        private fun panel(): List<GameScreens.Word> {
+            val rank = applied.lastOrNull() ?: 0
+            return listOf(
+                GameScreens.Word("Đặc tính cơ bản Ngọc", .61, .26, .74, .30),
+                GameScreens.Word("Công vật lý", .609, .315, .665, .345),
+                GameScreens.Word("+${6 + rank}", .725, .315, .741, .345),
+                GameScreens.Word("Tỷ lệ chí mạng", .774, .315, .846, .345),
+                GameScreens.Word("+3,5%", .878, .315, .905, .345),
+                GameScreens.Word("Tốc chạy +10%", .609, .395, .741, .425)
+            )
+        }
+
+        private fun words(): List<GameScreens.Word> = if (left) {
+            listOf(word("Bảng ngọc", .17, .05))
+        } else if (!popup) {
             listOf(
                 word("Chuẩn bị", .17, .05),
                 word("Trang bị", .45, .20),
@@ -106,6 +131,7 @@ class ProSimpleReaderTest {
                 }
 
                 override fun keep(name: String, then: (Boolean) -> Unit) {
+                    assertTrue("the arcana panel is kept from its own look: $name", !name.endsWith("-ngoc"))
                     photos += name to (if (popup) null else applyRank)
                     if (!popup) settled += now > settle
                     then(true)
@@ -113,9 +139,35 @@ class ProSimpleReaderTest {
             })
         }
 
+        override fun arcanaLook(then: (ProSimpleReader.Look?) -> Unit) = queue.addLast {
+            val shown = if (holding && !popup && !left) words() + panel() else words()
+            val rank = applied.lastOrNull()
+            then(object : ProSimpleReader.Look {
+                override val words = shown
+                override val proSelected = false
+
+                override fun done(keep: String?) {
+                    if (keep != null) notes += "kept $keep"
+                }
+
+                override fun keep(name: String, then: (Boolean) -> Unit) {
+                    arcanaPhotos += name to rank
+                    then(true)
+                }
+            })
+        }
+
         override fun calibrated(action: CalibrationAction, target: GameScreens.Word?, then: (Boolean) -> Unit) = queue.addLast {
             val p = action.points
+            if (action.id != "pro.v2.arcana.hold") holding = false
             when (action.id) {
+                "pro.v2.arcana.hold" -> {
+                    assertTrue("the ring is held on Chuẩn bị", !popup)
+                    assertEquals(ProArcanaPanel.RING_X, p.single().x, .001)
+                    holds++
+                    if (bareHolds > 0) bareHolds-- else holding = true
+                    if (leavesOnHold) left = true
+                }
                 "pro.v1.other" -> if (!popup) popup = true
                 "pro.v1.tab" -> {
                     proTab = true
@@ -260,6 +312,48 @@ class ProSimpleReaderTest {
         val game = Game(cards = 4).run(JSONObject().put("captured", 2))
         assertEquals(ProSimpleReader.Outcome.Done(4, false), game.outcome)
         assertEquals(listOf("3" to 2, "4" to 3), game.photos)
+    }
+
+    @Test fun eachComboAlsoKeepsTheArcanaPanelAndWhatItSays() {
+        val state = JSONObject()
+        val game = Game(cards = 7).run(state, max = 3)
+        assertEquals(ProSimpleReader.Outcome.Done(3, false), game.outcome)
+        assertEquals(listOf("1" to 0, "2" to 1, "3" to 2), game.photos)
+        assertEquals(listOf("1-ngoc" to 0, "2-ngoc" to 1, "3-ngoc" to 2), game.arcanaPhotos)
+        assertEquals(3, game.holds)
+        val arcana = state.getJSONObject("arcana")
+        for (n in 1..3) {
+            val stats = arcana.getJSONObject("$n").getJSONArray("stats")
+            val read = (0 until stats.length()).associate {
+                stats.getJSONObject(it).let { s -> s.getString("key") to s.getDouble("value") }
+            }
+            assertEquals(mapOf("physical-attack" to 5.0 + n, "critical-chance" to 3.5, "movement-speed" to 10.0), read)
+        }
+        assertTrue(game.notes.toString(), game.notes.any { "ngọc của đề cử 2: Công vật lý +7, Tỷ lệ chí mạng +3.5%, Tốc chạy +10%" in it })
+    }
+
+    @Test fun aRingPressThatShowsNothingIsTriedOnceMoreThenLeft() {
+        val once = Game(cards = 7, bareHolds = 1).run(max = 2)
+        assertEquals(ProSimpleReader.Outcome.Done(2, false), once.outcome)
+        assertEquals(listOf("1-ngoc" to 0, "2-ngoc" to 1), once.arcanaPhotos)
+        assertEquals(3, once.holds)
+        assertTrue(once.notes.toString(), once.notes.any { "giữ lại lần nữa" in it })
+        // Never shown: the combos are still all taken, the panel's absence logged with its last look.
+        val state = JSONObject()
+        val never = Game(cards = 7, bareHolds = 100).run(state, max = 2)
+        assertEquals(ProSimpleReader.Outcome.Done(2, false), never.outcome)
+        assertEquals(listOf("1" to 0, "2" to 1), never.photos)
+        assertTrue(never.arcanaPhotos.isEmpty())
+        assertTrue(never.notes.toString(), "kept ngoc-1" in never.notes && never.notes.any { "bỏ qua ảnh ngọc" in it })
+        assertTrue(!state.has("arcana"))
+    }
+
+    @Test fun leavingChuanBiOnARingPressStopsTheRun() {
+        val game = Game(cards = 7, leavesOnHold = true).run(max = 2)
+        val outcome = game.outcome as ProSimpleReader.Outcome.Failed
+        assertTrue(outcome.reason, "không còn ở màn Chuẩn bị" in outcome.reason)
+        assertEquals(listOf("1" to 0), game.photos)
+        assertTrue("kept sau-ngoc-1" in game.notes)
     }
 
     @Test fun placesComeFromWhereButtonsSitNotFromCountingThem() {

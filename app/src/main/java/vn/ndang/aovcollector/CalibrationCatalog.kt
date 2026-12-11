@@ -70,6 +70,11 @@ internal object CalibrationCatalog {
         recognized("pro.v2.apply", "Pro: Dùng combo", "Mở Đề cử Pro; nhận diện nút Dùng combo, điểm ngoài nút bị từ chối."),
         CalibrationStep(ProSimpleReader.STEP_DRAG.label, "Mở Đề cử Pro; kéo lên nửa thẻ trong danh sách.", ProSimpleReader.STEP_DRAG),
         CalibrationStep(ProSimpleReader.TOP_FLICK.label, "Mở Đề cử Pro; vuốt nhanh xuống để về đầu danh sách.", ProSimpleReader.TOP_FLICK),
+        CalibrationStep(
+            ProSimpleReader.ARCANA_HOLD.label,
+            "Mở Chuẩn bị; giữ vòng số ngọc (70/90 ở hàng Ngọc) để game hiện Đặc tính cơ bản Ngọc.",
+            ProSimpleReader.ARCANA_HOLD
+        ),
         tap("pro.v1.popup.close", "Pro: đóng đề xuất", "Đóng cửa sổ Hệ thống đề xuất bằng dấu X.", .824, .111)
     )
 

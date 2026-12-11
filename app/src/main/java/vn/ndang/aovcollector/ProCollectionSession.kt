@@ -87,6 +87,9 @@ class ProCollectionSession(private val host: Host, private val alive: () -> Bool
         /** A screenshot without OCR, for what pixels tell: the list's buttons, Chuẩn bị settling. */
         fun glance(then: (Bitmap) -> Unit) = read { b, _ -> then(b) }
 
+        /** A screenshot of Chuẩn bị with the arcana panel and row also read at twice the size ([GameText.proArcanaWords]). */
+        fun readArcana(then: (Bitmap, List<GameScreens.Word>) -> Unit) = read(then)
+
         fun post(ms: Long, then: () -> Unit)
 
         fun touch(
@@ -185,6 +188,8 @@ class ProCollectionSession(private val host: Host, private val alive: () -> Bool
                 override fun look(then: (ProSimpleReader.Look?) -> Unit) = look { b, words -> then(seen(b, words)) }
 
                 override fun glance(then: (ProSimpleReader.Look?) -> Unit) = host.glance { b -> then(seen(b, emptyList())) }
+
+                override fun arcanaLook(then: (ProSimpleReader.Look?) -> Unit) = host.readArcana { b, words -> then(seen(b, words)) }
 
                 fun seen(b: Bitmap, words: List<GameScreens.Word>): ProSimpleReader.Look {
                     val pixels = { y: Int, row: IntArray -> b.getPixels(row, 0, b.width, 0, y, b.width, 1) }

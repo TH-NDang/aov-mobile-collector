@@ -95,3 +95,11 @@ Regressions cover transient descriptor mismatch, persistent mismatch with bounde
   - Nhật ký ghi "Chọn tướng còn ở chỗ lượt trước", "mở ở đầu danh sách như lần trước" hoặc "đã xác minh đầu danh sách".
 - Kiểm thử (`ProHeroPickerTest`): 30 tướng liên tiếp chỉ vuốt thử và về đầu ở tướng đầu tiên. Chọn tướng mở ở đầu mỗi lần thì nhận ra đầu đã biết. Danh sách bị dời đi chỗ khác vẫn chọn đúng tướng.
 
+## v0.13.63: bảng "Đặc tính cơ bản Ngọc"
+
+- Sau ảnh combo N (đã đứng yên), app giữ vòng cấp ngọc ở (.621, .609) trong `ProSimpleReader.HOLD_MS` = 2,2 giây (`pro.v2.arcana.hold`, chỉnh được trong Chỉnh từng bước). 1,3 giây sau khi gửi cú giữ, app chụp và đọc (`GameText.proArcanaWords`: vùng x .58–.94, y .20–.70 đọc ở 2×, rồi cả màn ở ½). Chưa thấy bảng thì nhìn lại sau 0,5 giây, vẫn trong lúc giữ.
+- `ProArcanaPanel.read` nhận bảng khi đọc được tiêu đề hoặc ít nhất 2 chỉ số. Tên chỉ số khớp danh sách tiếng Việt (sai 1–2 ký tự vẫn nhận nếu không lẫn với tên khác); chỉ số lạ vẫn được giữ theo tên nếu viết liền với số. Mỗi chỉ số lấy lần đọc đầu tiên (vùng 2× trước).
+- Ảnh lưu `N-ngoc`; kết quả đọc ghi `heroes.<pro-xxx>.arcana.<N>` trong `pro-progress.json`: `level`, `stats[] {name, key, value, unit}`, `row[]` (chữ ở hàng ngọc kèm vị trí), `lines[]`.
+- `captured` chỉ tăng sau bước ngọc. Bị ngắt giữa chừng thì Dùng combo lại; ảnh đã có không ghi đè.
+- Thả tay xong, app đọc lại tối đa 3 lần phải thấy Chuẩn bị; nếu không, dừng lượt (`sau-ngoc-N`). Bảng không hiện sau 2 lần giữ chỉ ghi nhật ký, lượt vẫn chạy.
+- Mã chỉ số trùng với Wiki (`physical-attack`, `armor-penetration`, `critical-chance`…), để bộ giải ngọc bên dự án Wiki dùng thẳng.

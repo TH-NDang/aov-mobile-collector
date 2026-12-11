@@ -1,4 +1,19 @@
-# AOV Mobile Collector — v0.13.62
+# AOV Mobile Collector — v0.13.63
+
+## v0.13.63: Đề cử Pro chụp thêm bảng "Đặc tính cơ bản Ngọc" của mỗi combo
+
+Màn Chuẩn bị chỉ có biểu tượng ngọc, mà nhiều loại ngọc chung một biểu tượng, nên ảnh combo không đủ để biết đúng loại ngọc. Khi giữ tay vào vòng số ngọc (số 70/90 ở hàng Ngọc), game hiện bảng tổng chỉ số của trang ngọc; từ tổng này tính ra được đúng loại ngọc.
+
+- **Sau mỗi ảnh combo**, app giữ vòng số ngọc 2,2 giây và chụp trong lúc còn giữ. Ảnh lưu cạnh ảnh combo: `pro-001-1.png` là combo, `pro-001-1-ngoc.png` là bảng ngọc của combo đó.
+- **Đọc luôn chỉ số:** app đọc bảng (đọc gấp đôi kích thước cho rõ số nhỏ) và ghi vào `pro-progress.json`, mục `arcana` của từng tướng, theo số thứ tự combo: tên chỉ số, mã chỉ số, giá trị, đơn vị, số cấp ngọc, cùng chữ đọc được ở hàng ngọc (số lượng ×5, ×10). Nhật ký ghi một dòng như "Pro: ngọc của đề cử 1: Công vật lý +6, Tỷ lệ chí mạng +3.5%, …".
+- **Không thấy bảng:** app nhìn lại một lần trong lúc còn giữ, rồi giữ lại thêm một lần. Vẫn không thấy thì ghi "bỏ qua ảnh ngọc", lưu ảnh chẩn đoán `…-diagnostic-ngoc-N.png` và chạy tiếp các combo khác.
+- **Game rời màn Chuẩn bị sau khi giữ** (nếu game coi cú giữ là một lần bấm): app dừng với lý do rõ và lưu `…-diagnostic-sau-ngoc-N.png`. Mở lại Chuẩn bị rồi bấm Tiếp tục.
+- **Bị ngắt giữa hai ảnh:** combo chỉ được tính là xong khi đã có cả ảnh bảng ngọc, nên lần Tiếp tục bấm Dùng combo lại và chụp nốt; ảnh combo đã có được giữ nguyên.
+- **Chỉnh từng bước** có thêm bước "Pro: giữ vòng số ngọc" nếu điểm giữ trên máy bạn lệch.
+- Mỗi combo lâu thêm khoảng 4 giây.
+
+Kiểm tra: kiểm thử đọc bảng theo đúng vị trí chữ trên ảnh Kil'Groth bạn gửi (cột trái/phải tách rời, gộp một dòng, dấu phẩy thập phân, chữ đọc sai một hai ký tự); kiểm thử luồng: mỗi combo có ảnh ngọc, bảng không hiện lần đầu thì giữ lại, không hiện hẳn thì bỏ qua, game rời Chuẩn bị thì dừng. Trên máy ảo, OCR thật đọc phần bảng cắt từ ảnh của bạn (đã bỏ phần có UID). Chưa chạy trên game thật.
+
 
 ## v0.13.62: Thống kê kéo và chụp nhanh hơn, chỉ chụp khi bảng đã vẽ xong, không sót hàng
 
