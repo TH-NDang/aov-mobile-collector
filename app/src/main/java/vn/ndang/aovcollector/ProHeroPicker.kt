@@ -256,6 +256,9 @@ class ProHeroPicker(
     private var offset = 0.0
     private var moves = 0
 
+    /** The grid once stood still mid-list and the top was found again: a second time stops the run. */
+    private var remeasured = false
+
     private fun end(result: Outcome) {
         if (!ended && screen.alive) {
             ended = true
@@ -571,6 +574,15 @@ class ProHeroPicker(
         val trailingSpace = last != null &&
             last.second - last.first >= BoardScreens.CARD - .015 &&
             last.second < BoardScreens.VIEW_BOTTOM - .005
+        if (valid(l) && !trailingSpace && !remeasured) {
+            // The user's run stopped at hero 31: two drags left the grid where it was, mid-list, after thirty picks
+            // that scrolled. A missed gesture or a position taken wrongly from the last pick: the top is found again,
+            // once, and the hero looked for from there.
+            remeasured = true
+            screen.note("Pro: lưới đứng yên giữa danh sách khi tìm tướng ${index + 1}; về đầu danh sách đo lại rồi tìm tiếp")
+            memory.last = null
+            return probeReset(l)
+        }
         if (!valid(l) || !trailingSpace) {
             l.done("pro-picker-end")
             return fail("Danh sách không cuộn nhưng chưa thấy hàng cuối đầy đủ; kiểm tra đường vuốt đã chỉnh.")
