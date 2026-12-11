@@ -119,18 +119,38 @@ object ProArcanaPanel {
         val inside = words.filter { it.x in LEFT..RIGHT && it.y in TOP..ROW_TOP }
         val title = inside.any { w -> w.plain.let { "dactinh" in it || "cobanngoc" in it || "tinhcoban" in it } }
         val body = inside.filter { w -> w.y > .29 && w.plain.let { "dactinh" !in it && "cobanngoc" !in it } }
-        val stats = ArrayList<Pair<Stat, GameScreens.Word>>()
-        val taken = HashSet<String>()
+        // Each stat once, as first read; a figure with two decimals (the game shows one at most: every arcana gives
+        // whole numbers or tenths) gives way to a later clean reading of the same stat.
+        val stats = LinkedHashMap<String, Triple<Stat, GameScreens.Word, Boolean>>()
 
         fun add(at: GameScreens.Word, name: String, sign: String, value: String, percent: String, known: Boolean = false) {
             val n = name.trim().trimEnd(':').trim()
             if (n.count { it.isLetter() } < 3) return
-            val v = number(value) ?: return
+            val clean = value.matches(Regex("\\d+(?:[.,]\\d)?"))
+            // "+11,5%" read as "+11.59%": the percent sign doubled into a digit. Keep the tenths.
+            val v = number(if (clean) value else value.dropLast(1)) ?: return
             val key = statKey(n)
             if (known && key == null) return
             val id = key ?: GameScreens.plain(n)
-            if (id.isEmpty() || !taken.add(id)) return
-            stats += Stat(n, key, if (sign == "-" || sign == "−") -v else v, percent == "%") to at
+            if (id.isEmpty()) return
+            val before = stats[id]
+            if (before != null && (before.third || !clean)) return
+            stats[id] = Triple(Stat(n, key, if (sign == "-" || sign == "−") -v else v, percent == "%"), at, clean)
+        }
+
+        // A word that is only part of a longer stat name read at the same place ("giáp" out of "Xuyên giáp"): not a
+        // name of its own. The names of a line are what stands before its figures, or the line when it is a name.
+        fun names(o: GameScreens.Word): List<String> {
+            val parts = figure.split(o.text).map { it.trim() }.filter { it.isNotEmpty() }
+            return if (figure.containsMatchIn(o.text)) parts else listOfNotNull(o.text.takeIf { statKey(it) != null })
+        }
+
+        fun fragment(w: GameScreens.Word) = body.any { o ->
+            o !== w &&
+                o.left <= w.left + .005 &&
+                o.right >= w.right - .005 &&
+                abs(o.y - w.y) < .015 &&
+                names(o).any { GameScreens.plain(it).let { n -> n.length > w.plain.length && w.plain in n } }
         }
         // In the order read. A line holding names with their figures: each figure closes the name written before it.
         // A stat's name alone: the nearest figure alone to its right on its row.
@@ -146,6 +166,7 @@ object ProArcanaPanel {
                 }
                 continue
             }
+            if (fragment(w)) continue
             val f = figures.filter { it.left > w.right - .005 && abs(it.y - w.y) < .02 && it.left - w.right < .2 }
                 .minByOrNull { it.left - w.right } ?: continue
             val m = bareFigure.matchEntire(f.text.trim()) ?: continue
@@ -157,7 +178,7 @@ object ProArcanaPanel {
         val lines = inside.sortedWith(compareBy({ it.y }, { it.x })).map { it.text.trim() }.filter { it.isNotEmpty() }.distinct().take(40)
         // In the game's order: row by row, the left column first.
         val rows = ArrayList<MutableList<Pair<Stat, GameScreens.Word>>>()
-        for (s in stats.sortedBy { it.second.y }) {
+        for (s in stats.values.map { it.first to it.second }.sortedBy { it.second.y }) {
             val last = rows.lastOrNull()
             if (last != null && s.second.y - last.first().second.y < .015) last += s else rows += mutableListOf(s)
         }

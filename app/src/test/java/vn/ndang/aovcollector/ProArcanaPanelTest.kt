@@ -72,6 +72,21 @@ class ProArcanaPanelTest {
         assertEquals(expected, stats)
     }
 
+    @Test fun wordsOfALongerNameAndAPercentReadAsADigitAreNotTaken() {
+        // What ML Kit gave on the emulator: a name's words apart ("Xuyên", "giáp") beside the whole name, and a
+        // 2x reading of "+11,5%" as "+11.59%" before the clean one.
+        val words = apart.filterNot { it.text == "+11.5%" || it.text == "Sát thương chí mạng" } + listOf(
+            w("Xuyên", .609, .354, .634, .384),
+            w("giáp", .637, .354, .663, .384),
+            w("Sát thương chí mạng +11.59%", .774, .354, .905, .384),
+            w("+11.59%", .872, .354, .905, .384),
+            w("Sát thương chí mạng +11,5%", .774, .354, .905, .384)
+        )
+        assertEquals(expected, read(words))
+        // Only the misread one: its tenths are kept.
+        assertEquals(11.5, read(words.filterNot { it.text.endsWith("11,5%") })["critical-damage"]!!.first, 1e-9)
+    }
+
     @Test fun misreadNamesStillFindTheirStatButNotAnother() {
         assertEquals("critical-chance", ProArcanaPanel.statKey("Ty le chi mang"))
         assertEquals("critical-damage", ProArcanaPanel.statKey("Sát thươnq chí mạng"))
