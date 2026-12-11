@@ -1,8 +1,8 @@
 # AOV Mobile Collector — v0.13.65
 
-## v0.13.65: Đề cử Pro không dừng khi lưới Chọn tướng đứng yên giữa danh sách
+## v0.13.65: Đề cử Pro không dừng khi lưới Chọn tướng không cuộn
 
-Lượt chạy của người dùng dừng ở tướng 31 với "Danh sách không cuộn nhưng chưa thấy hàng cuối đầy đủ": hai lần vuốt xuống liền nhau lưới không nhúc nhích, dù 30 tướng trước vẫn cuộn bình thường. Giờ lần đầu gặp chuyện này trong một lượt chọn tướng, app vuốt về đầu danh sách, đo lại rồi tìm tiếp; chỉ khi lặp lại lần nữa mới dừng.
+Lượt chạy của người dùng dừng ở tướng 31 với "Danh sách không cuộn nhưng chưa thấy hàng cuối đầy đủ": lần đó game mở Chọn tướng ở đầu danh sách, hàng của tướng 31 bị cắt ở đáy, và hai lần vuốt xuống liền nhau lưới không nhúc nhích, dù 30 tướng trước vẫn cuộn bình thường. Giờ lần đầu gặp chuyện này trong một lượt chọn tướng, app vuốt về đầu danh sách, đo lại rồi tìm tiếp; chỉ khi lặp lại lần nữa mới dừng.
 
 ## v0.13.64: chạy với tài khoản đang vào game, tắt được popup trực tiếp AIC
 

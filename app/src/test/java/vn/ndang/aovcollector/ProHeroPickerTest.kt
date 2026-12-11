@@ -227,10 +227,13 @@ class ProHeroPickerTest {
         assertTrue(f.selected.isEmpty())
     }
 
-    @Test fun aGridThatStoodStillMidListIsMeasuredAgainFromItsTop() {
+    @Test fun aGridThatDoesNotScrollIsMeasuredAgainFromItsTop() {
         val f = Fixture(128)
         val memory = ProHeroPicker.Memory()
         for (i in 0 until 30) assertEquals(ProHeroPicker.Outcome.Selected(i), f.run(i, memory))
+        // The game opened Chọn tướng at its top this time, with hero 31's row cut at the bottom, and the drags down
+        // left the grid where it was.
+        f.offset = 0
         f.ignoredNext = 2
         assertEquals(ProHeroPicker.Outcome.Selected(30), f.run(30, memory))
         assertTrue(f.notes.any { it.contains("đo lại") })
