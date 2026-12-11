@@ -1,4 +1,11 @@
-# AOV Mobile Collector — v0.13.63
+# AOV Mobile Collector — v0.13.64
+
+## v0.13.64: chạy với tài khoản đang vào game, tắt được popup trực tiếp AIC
+
+- Khi bấm Chạy, danh sách tài khoản có thêm dòng đầu "Tài khoản đang vào game": app không đọc UID và không bao giờ đăng xuất, cứ thế chạy trên tài khoản đang mở. Chọn một tài khoản đã lưu thì vẫn như cũ (kiểm tra UID, sai thì đăng xuất rồi đăng nhập lại). App nhớ lựa chọn lần trước. Chưa lưu tài khoản nào thì hộp thoại có nút "Chạy với tài khoản đang vào".
+- Popup xem trực tiếp AIC 2026 đặt nút X tròn đè lên chữ "10 YEARS", nên phần trong vòng tròn không còn tối ở một bên và app không nhận ra nút. Giờ nút X tròn chỉ cần 3 trong 4 khe giữa các nét tối.
+- Sảnh với hình nền mới (tháng 12/2026) vẫn được nhận là sảnh: app dựa vào các biểu tượng trắng ở thanh dưới, không dựa vào hình nền.
+- Kiểm thử: ảnh popup và ảnh sảnh mới của người dùng (đã che UID) thêm vào `app/src/test/resources/screens`.
 
 ## v0.13.63: Đề cử Pro chụp thêm bảng "Đặc tính cơ bản Ngọc" của mỗi combo
 

@@ -147,6 +147,21 @@ class GameEntryTest {
         }
     }
 
+    @Test fun closesALivePopupWhoseXSitsOnTheArtOfItsTitle() {
+        // AIC 2026: the circled X is drawn over the "10" of "10 YEARS", with art inside the circle on one side.
+        val reading = screen("popup-live-10years").reading()
+        assertEquals(GameScreens.Kind.POPUP, reading.kind)
+        val (x, y) = reading.close!!
+        assertTrue("$x,$y", abs(x - .835) < .006 && abs(y - .077) < .012)
+    }
+
+    @Test fun aNewLobbyArtIsStillTheLobby() {
+        // The lobby of December 2026, a light ice-blue art behind the same bottom bar.
+        val s = screen("lobby-frost")
+        assertEquals(GameScreens.Kind.LOBBY, s.reading().kind)
+        assertNull(s.close())
+    }
+
     /** Draws an X with a dark backdrop, as a close button, of half size [r] px centred at ([cx], [cy]). */
     private fun Screen.drawX(cx: Int, cy: Int, r: Int, color: Int = 0xFFF2C46A.toInt(), backdrop: Boolean = true) {
         if (backdrop) for (y in cy - 2 * r..cy + 2 * r) for (x in cx - 2 * r..cx + 2 * r) px[y * width + x] = 0xFF141018.toInt()

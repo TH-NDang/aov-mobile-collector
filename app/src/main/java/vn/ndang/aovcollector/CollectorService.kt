@@ -42,6 +42,9 @@ class CollectorService : AccessibilityService() {
         const val WINDOW_WAIT_STEP_MS = 1_000L
         const val GAME = "com.garena.game.kgvn"
 
+        /** The account chosen for the last run, offered first next time: a saved account's id or [Accounts.CURRENT]. */
+        const val LAST_RUN_ACCOUNT = "lastRunAccount"
+
         /** Runs that take heroes one after another from the list: its first cards, or heroes by name. */
         val LISTED = setOf("all", "pick")
 
@@ -1606,9 +1609,9 @@ class CollectorService : AccessibilityService() {
             Ui.text(
                 c,
                 Accounts.problem(this) ?: if (all.isEmpty()) {
-                    "Chưa có tài khoản. Thêm tài khoản bên dưới; khi bấm Chạy, app sẽ cho chọn tài khoản cần kiểm tra."
+                    "Chưa có tài khoản. Khi bấm Chạy, app chạy với tài khoản đang vào game; thêm tài khoản bên dưới nếu muốn app tự đổi."
                 } else {
-                    "Đã lưu ${all.size} tài khoản. Mọi tác vụ đều kiểm tra UID tài khoản đã chọn trước khi chạy hoặc tiếp tục; chỉnh vào game tại Cài đặt trên bảng nổi."
+                    "Đã lưu ${all.size} tài khoản. Khi bấm Chạy, chọn tài khoản đang vào game (không kiểm tra) hoặc một tài khoản đã lưu (app kiểm tra UID, sai thì đăng xuất)."
                 },
                 12f,
                 Ui.muted
@@ -1623,23 +1626,40 @@ class CollectorService : AccessibilityService() {
             display(
                 AlertDialog.Builder(themed()).setTitle("Chưa có tài khoản đã lưu")
                     .setMessage(
-                        Accounts.problem(this) ?: "Vào Quản lý tài khoản để thêm UID và tài khoản Garena, rồi chọn lại khi bấm Chạy."
+                        Accounts.problem(this)
+                            ?: "Chạy luôn với tài khoản game đang đăng nhập, hoặc vào Quản lý tài khoản để thêm UID và tài khoản Garena."
                     )
-                    .setPositiveButton("Quản lý tài khoản") { _, _ -> manageAccounts() }.setNegativeButton("Hủy", null).create()
+                    .setPositiveButton("Chạy với tài khoản đang vào") { _, _ ->
+                        uiPrefs.edit().putString(LAST_RUN_ACCOUNT, Accounts.CURRENT).apply()
+                        handler.post { startWithAccount(Accounts.CURRENT) }
+                    }
+                    .setNegativeButton("Hủy", null)
+                    .setNeutralButton("Quản lý tài khoản") { _, _ -> manageAccounts() }.create()
             )
             return
         }
-        var selected = all.indexOfFirst { it.id == Accounts.selectedId(this) }.coerceAtLeast(0)
+        // The account the game is on comes first: no UID check, no logout. Then the saved accounts.
+        val ids = listOf(Accounts.CURRENT) + all.map { it.id }
+        val captions = listOf("Tài khoản đang vào game (không kiểm tra UID, không đăng xuất)") + all.map { it.caption }
+        val last = uiPrefs.getString(LAST_RUN_ACCOUNT, null)
+        var selected = ids.indexOf(last).takeIf { it >= 0 } ?: (ids.indexOf(Accounts.selectedId(this)).takeIf { it >= 0 } ?: 0)
         val dialog = AlertDialog.Builder(themed()).setTitle("Chọn tài khoản cho lượt chạy")
-            .setSingleChoiceItems(all.map { it.caption }.toTypedArray(), selected) { _, which -> selected = which }
+            .setSingleChoiceItems(captions.toTypedArray(), selected) { _, which -> selected = which }
             .setPositiveButton("Chạy", null).setNegativeButton("Hủy", null)
             .setNeutralButton("Quản lý tài khoản") { _, _ -> manageAccounts() }.create()
         display(dialog)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val account = all[selected]
+            if (ids[selected] == Accounts.CURRENT) {
+                uiPrefs.edit().putString(LAST_RUN_ACCOUNT, Accounts.CURRENT).apply()
+                dialog.dismiss()
+                handler.post { startWithAccount(Accounts.CURRENT) }
+                return@setOnClickListener
+            }
+            val account = all[selected - 1]
             if (Accounts.load(this, account.id) == null) {
                 Toast.makeText(this, "Tài khoản này cần nhập lại thông tin. Chọn Quản lý tài khoản → Sửa.", Toast.LENGTH_LONG).show()
             } else {
+                uiPrefs.edit().putString(LAST_RUN_ACCOUNT, account.id).apply()
                 dialog.dismiss()
                 handler.post { startWithAccount(account.id) }
             }
@@ -4333,21 +4353,23 @@ class CollectorService : AccessibilityService() {
                     chooseRunAccount()
                     return
                 }
-                val account = Accounts.load(this, pinned)
-                if (account ==
-                    null
-                ) {
-                    status("Tài khoản của lượt đã bị xóa hoặc cần nhập lại mật khẩu. Vào Quản lý tài khoản để sửa.")
-                    return
+                if (pinned != Accounts.CURRENT) {
+                    val account = Accounts.load(this, pinned)
+                    if (account ==
+                        null
+                    ) {
+                        status("Tài khoản của lượt đã bị xóa hoặc cần nhập lại mật khẩu. Vào Quản lý tài khoản để sửa.")
+                        return
+                    }
+                    val oldUid = if (existing) prefs.getString("accountUid", null) else null
+                    if (oldUid != null &&
+                        oldUid != account.uid
+                    ) {
+                        status("UID tài khoản của lượt đã thay đổi. Bấm Dừng → Tạo lượt mới để chọn lại.")
+                        return
+                    }
+                    selectedUid = account.uid
                 }
-                val oldUid = if (existing) prefs.getString("accountUid", null) else null
-                if (oldUid != null &&
-                    oldUid != account.uid
-                ) {
-                    status("UID tài khoản của lượt đã thay đổi. Bấm Dừng → Tạo lượt mới để chọn lại.")
-                    return
-                }
-                selectedUid = account.uid
             }
             macro = m
             stopped = prefs.getString("hash", "") == m.hash && prefs.getBoolean("stopped", false)
@@ -6201,7 +6223,8 @@ class CollectorService : AccessibilityService() {
             )
             return
         }
-        if (m != null && gameEntryChecksAccount(m) && (account == null || account.uid != runAccountUid)) {
+        val keepsAccount = !calibrationOnly && runAccountId == Accounts.CURRENT
+        if (m != null && gameEntryChecksAccount(m) && !keepsAccount && (account == null || account.uid != runAccountUid)) {
             finish(GameEntry.Outcome.Failed("Không đọc được tài khoản đã chọn cho lượt. Hãy lưu lại tài khoản trước khi chạy."))
             return
         }
