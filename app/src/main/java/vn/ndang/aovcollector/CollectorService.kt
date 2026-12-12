@@ -4408,6 +4408,14 @@ class CollectorService : AccessibilityService() {
             setRunning(true)
             generation++
             save()
+            // Each going of the run is a part the history can save on its own.
+            if (!teaching && runId.isNotEmpty()) {
+                try {
+                    RunSessions.record(File(filesDir, "captures/$runId"), System.currentTimeMillis())
+                } catch (e: Exception) {
+                    CrashLog.record(this, "Không ghi được lần chạy vào run.json", e)
+                }
+            }
             note(if (index == 0) "Bắt đầu lượt" else "Tiếp tục")
             smartGameEntry = uiPrefs.getBoolean("smartGameEntry", true)
             if (m.json.optString("collectionMode") == "event-invite") {

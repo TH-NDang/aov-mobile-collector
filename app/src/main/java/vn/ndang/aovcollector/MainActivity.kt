@@ -193,6 +193,7 @@ class MainActivity : Activity() {
         if (Regex("^[a-z0-9_-]+-[a-f0-9]{8}$").matches(file.name)) {
             return file.name.substringBeforeLast('-').replace('-', ' ').replaceFirstChar { it.uppercase() }
         }
+        proHero(file)?.let { return it }
         val m = meta(file)
         if (File(file, "hero.json").exists()) return m.optString("name", "Chưa rõ tên")
         if (m.optString("label").isNotBlank()) return m.optString("label")
@@ -207,6 +208,25 @@ class MainActivity : Activity() {
             "event-invite" -> "Sự kiện · Mã nhiều tài khoản"
             else -> if (file.name == "manual") "Chụp nhanh" else "Lượt thu thập"
         }
+    }
+
+    private val proJournals = HashMap<String, Pair<Long, JSONObject>>()
+
+    /**
+     * A Đề cử Pro hero folder's hero: the name read on Chuẩn bị, kept in its run's pro-progress.json under the folder's
+     * name. Null for any other folder, or when no name could be read.
+     */
+    private fun proHero(dir: File): String? {
+        val journal = File(dir.parentFile ?: return null, "pro-progress.json")
+        if (!dir.isDirectory || !journal.isFile) return null
+        val heroes = proJournals[journal.path]?.takeIf { it.first == journal.lastModified() }?.second ?: (
+            try {
+                JSONObject(journal.readText()).optJSONObject("heroes")
+            } catch (_: Exception) {
+                null
+            } ?: JSONObject()
+            ).also { proJournals[journal.path] = journal.lastModified() to it }
+        return heroes.optJSONObject(dir.name)?.optString("hero")?.takeIf { it.isNotBlank() }
     }
 
     private fun message(s: String) {
@@ -775,6 +795,12 @@ class MainActivity : Activity() {
                 )
                 body.addView(empty)
             }
+            // A run that went on after a pause: its folders gathered by the going that wrote them, each with a head.
+            val runDir = folder?.takeIf { !searching && it.parentFile == captures }
+            val runParts = runDir?.let { RunSessions.parts(it) }?.takeIf { it.size >= 2 }
+            val rows = runParts?.let { parts ->
+                list.sortedBy { f -> parts.indexOfFirst { it.has(f) }.let { i -> if (i < 0) Int.MAX_VALUE else i } }
+            } ?: list
             val pageId = scopeKey + "|" + filter
             val pages = maxOf(1, (list.size + 49) / 50)
             val requested = if (searching) {
@@ -783,7 +809,14 @@ class MainActivity : Activity() {
                 getPreferences(MODE_PRIVATE).getInt("page-" + (folder?.path ?: "root"), 0)
             }
             val page = requested.coerceIn(0, pages - 1)
-            for (file in list.drop(page * 50).take(50)) addRow(body, file, if (searching) scope else null)
+            var headed: RunSessions.Part? = null
+            for (file in rows.drop(page * 50).take(50)) {
+                runParts?.firstOrNull { it.has(file) }?.takeIf { it !== headed }?.let { part ->
+                    addPartHead(body, runDir!!, part, rows.filter { part.has(it) })
+                    headed = part
+                }
+                addRow(body, file, if (searching) scope else null)
+            }
             if (pages > 1) {
                 val pager = LinearLayout(this)
 
@@ -899,7 +932,7 @@ class MainActivity : Activity() {
         if (selecting) {
             val actions = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
             actions.addView(
-                Ui.button(this, "Lưu ZIP", true) { requestExport(selected.toList()) }
+                Ui.button(this, "Lưu ZIP", true) { exportSelected() }
                     .apply {
                         isEnabled = selected.isNotEmpty()
                         alpha = if (isEnabled) 1f else .45f
@@ -1286,10 +1319,13 @@ class MainActivity : Activity() {
             file.parentFile == captures &&
             GamePhotoSession.state(this, file.name)?.optInt("storageVersion", 0)?.let { it >= 2 } == true
         val reopenable = file.isDirectory && file.parentFile == captures && CollectorService.current?.reopenable(file) == true
+        // A run that went on after a pause can be saved one going at a time.
+        val going = file.isDirectory && file.parentFile == captures && RunSessions.parts(file).size >= 2
         val labels = if (file.isDirectory) {
             listOfNotNull(
                 if (reopenable) "Chạy tiếp lượt này" else null,
                 "Lưu thư mục thành ZIP",
+                if (going) "Lưu ZIP theo lần chạy…" else null,
                 "Sao chép vào Pictures / thư mục…",
                 "Đổi tên",
                 "Xóa thư mục",
@@ -1309,6 +1345,7 @@ class MainActivity : Activity() {
                 "Xem lại các bước vào game" -> entrySteps(steps.parentFile!!)
                 "Dọn ảnh đã đồng bộ…" -> GamePhotoCleanupDialog.show(this, file.name)
                 "Chạy tiếp lượt này" -> reopen(file)
+                "Lưu ZIP theo lần chạy…" -> partsDialog(file)
                 else -> delete(listOf(file))
             }
         }.show()
@@ -1641,7 +1678,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(
             this
         ).setMessage(
-            "1. Bật Trợ năng cho AOV Collector.\n2. Mở Bảng nổi rồi mở Liên Quân.\n3. Trên bảng nổi: Chọn macro → Lấy thông tin tướng → chọn Theo tên tướng, Các ô đầu danh sách hoặc Tướng đang mở → Chạy. Theo tên: tick các tướng đã lưu từ lượt trước hoặc gõ tên; app tới ô đã biết, đọc lại tên trên thẻ, sai thì dò danh sách. Với hai cách đầu, tick Tự mở game thì app đóng hẳn Liên Quân nếu còn chạy (Cài đặt → Buộc dừng), mở lại, đóng popup sự kiện và vào danh sách tướng. Thống kê tướng chụp hết Bảng Phân Bậc Tướng (2 bảng × 3 chế độ) từ mục Cộng đồng. Chiến khu chụp bảng xếp hạng người chơi của từng tướng (Đấu hạng → Chiến khu).\n\nTạm dừng: nghỉ và giữ vị trí. Tiếp tục: chạy tiếp đúng chỗ. Dừng: đóng lượt, giữ ảnh. Dấu − thu gọn bảng nhưng tác vụ vẫn chạy. Nút Ảnh ở đầu bảng mở tiến trình ảnh bên phải: xem ảnh theo thứ tự, tên như violet-1 và trạng thái lưu; bấm ảnh để xem lớn, dùng Trước/Sau hoặc vuốt để đổi nhanh; +/− hoặc chụm hai ngón để phóng to; Chép ảnh để dán sang app khác. Lịch sử chỉ có ảnh trong lượt hiện tại; Chọn → Xuất để lưu ZIP những ảnh đã chọn. Kéo tiêu đề để di chuyển; × đóng riêng bảng ảnh.\n\nẢnh được nhóm theo lượt và tên tướng đọc từ màn hình. Tên nhận dạng có thể sai; mở menu ⋮ để sửa. Chọn nhiều mục để lưu ZIP hoặc xóa cùng lúc.\n\nDanh sách tướng được cuộn có đo bằng ảnh chụp và dừng ở cuối danh sách. Bố cục hiện hỗ trợ màn ngang 2400×1080. Hàng chiêu được đọc khi chạy: 4 hoặc 5 biểu tượng, và tướng có nút ↻ được chụp thêm các chiêu đổi ở dạng khác. Bảng nổi tự ẩn và không nhận chạm khi macro chạm vào game.\n\nGiao diện: chọn Sáng, Tối hoặc Theo hệ thống ở nút Giao diện trên đầu màn hình.\n\nAOV Collector 0.13.0"
+            "1. Bật Trợ năng cho AOV Collector.\n2. Mở Bảng nổi rồi mở Liên Quân.\n3. Trên bảng nổi: Chọn macro → Lấy thông tin tướng → chọn Theo tên tướng, Các ô đầu danh sách hoặc Tướng đang mở → Chạy. Theo tên: tick các tướng đã lưu từ lượt trước hoặc gõ tên; app tới ô đã biết, đọc lại tên trên thẻ, sai thì dò danh sách. Với hai cách đầu, tick Tự mở game thì app đóng hẳn Liên Quân nếu còn chạy (Cài đặt → Buộc dừng), mở lại, đóng popup sự kiện và vào danh sách tướng. Thống kê tướng chụp hết Bảng Phân Bậc Tướng (2 bảng × 3 chế độ) từ mục Cộng đồng. Chiến khu chụp bảng xếp hạng người chơi của từng tướng (Đấu hạng → Chiến khu).\n\nTạm dừng: nghỉ và giữ vị trí. Tiếp tục: chạy tiếp đúng chỗ. Dừng: đóng lượt, giữ ảnh. Dấu − thu gọn bảng nhưng tác vụ vẫn chạy. Nút Ảnh ở đầu bảng mở tiến trình ảnh bên phải: xem ảnh theo thứ tự, tên như violet-1 và trạng thái lưu; bấm ảnh để xem lớn, dùng Trước/Sau hoặc vuốt để đổi nhanh; +/− hoặc chụm hai ngón để phóng to; Chép ảnh để dán sang app khác. Lịch sử chỉ có ảnh trong lượt hiện tại; Chọn → Xuất để lưu ZIP những ảnh đã chọn. Kéo tiêu đề để di chuyển; × đóng riêng bảng ảnh.\n\nẢnh được nhóm theo lượt và tên tướng đọc từ màn hình. Tên nhận dạng có thể sai; mở menu ⋮ để sửa. Chọn nhiều mục để lưu ZIP hoặc xóa cùng lúc. Lượt đã chạy tiếp sau khi tạm dừng: trong thư mục lượt, ảnh được chia theo từng lần chạy; bấm Lưu ZIP ở đầu một lần để chỉ lưu phần đó, hoặc ⋮ → Lưu ZIP theo lần chạy để chọn nhiều lần. ZIP một phần vẫn có run.json, pro-progress.json và nhật ký của lượt.\n\nDanh sách tướng được cuộn có đo bằng ảnh chụp và dừng ở cuối danh sách. Bố cục hiện hỗ trợ màn ngang 2400×1080. Hàng chiêu được đọc khi chạy: 4 hoặc 5 biểu tượng, và tướng có nút ↻ được chụp thêm các chiêu đổi ở dạng khác. Bảng nổi tự ẩn và không nhận chạm khi macro chạm vào game.\n\nGiao diện: chọn Sáng, Tối hoặc Theo hệ thống ở nút Giao diện trên đầu màn hình.\n\nAOV Collector 0.13.0"
         ).setPositiveButton("Đã hiểu", null)
         if (CrashLog.file(this).exists()) dialog.setNeutralButton("Nhật ký lỗi") { _, _ -> showLog("Nhật ký lỗi") }
         dialog.show()
@@ -1711,17 +1748,102 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun requestExport(files: List<File>) {
+    /** [name]: what the ZIP is offered as, for example one going of a run; a time-stamped name otherwise. */
+    private fun requestExport(files: List<File>, name: String? = null) {
         if (files.isEmpty() || !editable()) return
         pendingExport = files
         startActivityForResult(
             Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 type = "application/zip"
                 addCategory(Intent.CATEGORY_OPENABLE)
-                putExtra(Intent.EXTRA_TITLE, "aov-${System.currentTimeMillis()}.zip")
+                putExtra(Intent.EXTRA_TITLE, name ?: "aov-${System.currentTimeMillis()}.zip")
             },
             11
         )
+    }
+
+    /** The rows of [part] in its run's folder: its top folders and loose pictures, not those of the way into the game. */
+    private fun partRows(run: File, part: RunSessions.Part) = part.folders + part.loose.filter { it.parentFile == run }
+
+    /**
+     * Saves what is selected. Inside a run's folder, the run's records (run.json, pro-progress.json…) come along, so a
+     * part can be read on its own; when the selection is whole goings of the run, the ZIP is exactly those goings and
+     * is named after them.
+     */
+    private fun exportSelected() {
+        val chosen = selected.toList()
+        val run = folder?.takeIf { it.parentFile == captures && chosen.isNotEmpty() && chosen.all { f -> f.parentFile == it } }
+            ?: return requestExport(chosen)
+        val parts = RunSessions.parts(run)
+        val whole = parts.filter { part -> partRows(run, part).let { it.isNotEmpty() && selected.containsAll(it) } }
+        if (parts.size >= 2 && whole.isNotEmpty() && whole.flatMap { partRows(run, it) }.toSet() == chosen.toSet()) {
+            requestExport(RunSessions.files(run, whole), RunSessions.zipName(run, whole))
+        } else {
+            requestExport(RunSessions.records(run) + chosen)
+        }
+    }
+
+    /** "pro-031 → pro-053 · 23 thư mục · 138 ảnh · 160 MB": what one going of a run wrote. */
+    private fun partSummary(part: RunSessions.Part): String = listOfNotNull(
+        part.folders.takeIf { it.isNotEmpty() }?.let { f ->
+            (if (f.size == 1) title(f.first()) else title(f.first()) + " → " + title(f.last())) + " · ${f.size} thư mục"
+        },
+        "${part.photos} ảnh",
+        Format.size(part.bytes)
+    ).joinToString(" · ")
+
+    /** The head of one going's folders in a run that went on after a pause: when it ran, what it wrote, and its own ZIP. */
+    private fun addPartHead(body: LinearLayout, run: File, part: RunSessions.Part, rows: List<File>) {
+        val head = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(if (body.childCount == 0) 2 else 16), 0, dp(6))
+        }
+        val text = Ui.stack(this)
+        text.addView(Ui.text(this, "Lần ${part.number} · " + RunSessions.span(part), 15f, Ui.ink, true))
+        text.addView(
+            Ui.text(this, partSummary(part), 12f, Ui.muted).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        )
+        head.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        val all = rows.isNotEmpty() && selected.containsAll(rows)
+        head.addView(
+            Ui.text(this, if (!selecting) "Lưu ZIP" else if (all) "Bỏ chọn" else "Chọn lần này", 13f, Ui.accent, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(4), dp(10))
+                contentDescription = (if (selecting) "Chọn" else "Lưu ZIP") + " lần chạy ${part.number}"
+                setOnClickListener {
+                    if (!selecting) {
+                        requestExport(RunSessions.files(run, listOf(part)), RunSessions.zipName(run, listOf(part)))
+                    } else {
+                        if (all) selected.removeAll(rows.toSet()) else selected.addAll(rows)
+                        showHistory()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(-2, dp(48))
+        )
+        body.addView(head)
+    }
+
+    /** Picks goings of [run] to save in one ZIP; the last one is picked to start with. */
+    private fun partsDialog(run: File) {
+        val parts = RunSessions.parts(run)
+        if (parts.size < 2) return message("Lượt này chỉ chạy một lần; dùng Lưu thư mục thành ZIP.")
+        val checked = BooleanArray(parts.size) { it == parts.lastIndex }
+        val labels = parts.map { "Lần ${it.number} · " + RunSessions.span(it) + "\n" + partSummary(it) }
+        AlertDialog.Builder(this).setTitle("Lưu ZIP theo lần chạy")
+            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Lưu ZIP") { _, _ ->
+                val chosen = parts.filterIndexed { i, _ -> checked[i] }
+                if (chosen.isEmpty()) {
+                    message("Chưa chọn lần chạy nào")
+                } else {
+                    requestExport(RunSessions.files(run, chosen), RunSessions.zipName(run, chosen))
+                }
+            }
+            .setNegativeButton("Hủy", null).show()
     }
 
     @Deprecated("Legacy activity result API")

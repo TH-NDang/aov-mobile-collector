@@ -1,4 +1,15 @@
-# AOV Mobile Collector — v0.13.66
+# AOV Mobile Collector — v0.13.67
+
+## v0.13.67: lưu ZIP từng lần chạy của một lượt
+
+Người dùng chạy tiếp lượt Đề cử Pro đang dở để đỡ mất thời gian, nhưng lưu ZIP thì phải lưu cả lượt (509 MB, có cả 30 tướng đã gửi trước đó).
+
+- **Mỗi lần chạy là một phần:** lượt ghi vào `run.json` (`sessions`) giờ bắt đầu của mỗi lần chạy: Chạy, mỗi lần Tiếp tục sau khi tạm dừng, và mỗi lần mở lại lượt đã Dừng. Lượt cũ (như lượt đang dở) lấy các mốc này từ dòng "Bắt đầu lượt" / "Tiếp tục" của `events.txt`. Ảnh vẫn nằm đúng chỗ cũ, không chuyển thư mục.
+- **Thư mục chia theo lần chạy:** mở thư mục của lượt đã chạy tiếp, các thư mục tướng được xếp theo lần chạy đã ghi ra chúng, mỗi lần có một dòng đầu "Lần 3 · 12/12 08:34 → 09:21" với số thư mục, số ảnh, dung lượng và nút **Lưu ZIP** của riêng lần đó. Một thư mục đi trọn với lần chạy ghi ảnh mới nhất của nó, nên tướng bị ngắt giữa hai lần nằm trọn ở lần sau. Lần chạy không ghi ảnh nào thì không hiện.
+- **Chọn nhiều lần:** ⋮ của lượt → **Lưu ZIP theo lần chạy…** để tick nhiều lần (mặc định lần mới nhất). Ở chế độ Chọn, dòng đầu của mỗi lần có "Chọn lần này". ZIP được đặt tên theo lần, ví dụ `aov-pro-builds-20261212-005804-877-lan-3.zip`.
+- **ZIP một phần đọc được riêng:** luôn kèm `run.json`, `macro.json`, `pro-progress.json`, `events.txt` và nhật ký vào game, giải nén chồng lên ZIP trước thì ra đúng thư mục lượt.
+- Thư mục tướng của Đề cử Pro hiện tên tướng đọc được (từ `pro-progress.json`) thay cho "Lượt thu thập".
+- Kiểm thử: `RunSessionsTest` (mốc từ `events.txt` qua năm mới, gộp mốc trùng, chia thư mục theo lần chạy, tướng bị ngắt đi trọn với lần sau, hero.json đổi tên không kéo thư mục, ZIP một phần có đủ file của lượt và không có nhật ký riêng tư).
 
 ## v0.13.66: Đề cử Pro không dừng khi Android ngắt cú giữ vòng ngọc, tự thoát trang sự kiện
 
