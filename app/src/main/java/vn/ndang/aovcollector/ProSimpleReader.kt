@@ -119,15 +119,16 @@ class ProSimpleReader(
         /** After the finger lifts: the panel gone before Chuẩn bị is read again. */
         const val AFTER_HOLD_MS = 600L
 
-        /** Presses of the ring per combo before going on without the panel. */
-        const val HOLD_TRIES = 2
+        /** Presses of the ring per combo before going on without the panel; a press Android cancelled counts as one. */
+        const val HOLD_TRIES = 3
 
         val ARCANA_HOLD = CalibrationAction(
             "pro.v2.arcana.hold",
             "Pro: giữ vòng số ngọc",
             listOf(CalibrationPoint(ProArcanaPanel.RING_X, ProArcanaPanel.RING_Y)),
             relative = true,
-            durationMs = HOLD_MS
+            durationMs = HOLD_MS,
+            repeatable = true
         )
 
         /** A button the whole of which is in the list, clear of its clipped top and bottom edges. */
@@ -493,7 +494,8 @@ class ProSimpleReader(
      * Combo [n] applied and its photo kept: holds the arcana level ring so the game shows "Đặc tính cơ bản Ngọc", the
      * stats the page's arcana add up to, keeps that screen as n-ngoc and what was read of it in the state's "arcana".
      * The icons alone cannot tell apart arcana that share a picture; these sums can. A panel not seen in [HOLD_TRIES]
-     * presses is logged and the run goes on; Chuẩn bị not back after the press stops the run.
+     * presses (one Android cancelled counts) is logged and the run goes on; Chuẩn bị not back after the press stops
+     * the run.
      */
     private fun arcana(n: Int, tries: Int = 0, then: () -> Unit) {
         screen.say("Pro: giữ vòng số ngọc của đề cử $n")
@@ -528,7 +530,9 @@ class ProSimpleReader(
         }
         screen.calibrated(ARCANA_HOLD, null) { ok ->
             if (!screen.alive || ended) return@calibrated
-            if (!ok) return@calibrated fail("Không giữ được vòng số ngọc")
+            // Only a press Android cut short comes back false with the run still going: the looks then find no
+            // panel, and the ring is pressed again like after a press that showed nothing.
+            if (!ok) screen.note("Pro: lần giữ vòng số ngọc của đề cử $n bị ngắt giữa chừng; xem lại màn rồi giữ lại")
             lifted = true
             both()
         }

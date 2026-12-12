@@ -55,7 +55,9 @@ class GameEntryTest {
             "trailer" to GameScreens.Kind.POPUP, "reward-stars" to GameScreens.Kind.OTHER, "reward-match" to GameScreens.Kind.OTHER,
             "reward-skins" to GameScreens.Kind.OTHER, "reward-summary" to GameScreens.Kind.POPUP, "lobby-new" to GameScreens.Kind.LOBBY,
             "login" to GameScreens.Kind.LOGIN, "profile" to GameScreens.Kind.HERO_PAGE, "uid-dialog" to GameScreens.Kind.POPUP,
-            "garena-form" to GameScreens.Kind.OTHER
+            "garena-form" to GameScreens.Kind.OTHER,
+            // "Su kien tro lai", opened by the game on the way in: its back arrow sits a little right of the usual one.
+            "event-return" to GameScreens.Kind.HERO_PAGE
         )
         for ((name, kind) in expected) {
             val reading = screen(name).reading()

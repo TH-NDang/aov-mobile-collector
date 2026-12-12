@@ -34,7 +34,9 @@ class ProSimpleReaderTest {
         /** Presses of the arcana ring after which the game shows no "Đặc tính cơ bản Ngọc" panel. */
         var bareHolds: Int = 0,
         /** After a press of the ring the game leaves Chuẩn bị (as if it took the press for a tap). */
-        val leavesOnHold: Boolean = false
+        val leavesOnHold: Boolean = false,
+        /** Presses of the ring that Android cancels: no panel, and the touch reported as failed. */
+        var cancelledHolds: Int = 0
     ) : ProSimpleReader.Screen {
         var popup = false
         var proTab = false
@@ -165,6 +167,10 @@ class ProSimpleReaderTest {
                     assertTrue("the ring is held on Chuẩn bị", !popup)
                     assertEquals(ProArcanaPanel.RING_X, p.single().x, .001)
                     holds++
+                    if (cancelledHolds > 0) {
+                        cancelledHolds--
+                        return@addLast then(false)
+                    }
                     if (bareHolds > 0) bareHolds-- else holding = true
                     if (leavesOnHold) left = true
                 }
@@ -332,7 +338,24 @@ class ProSimpleReaderTest {
         assertTrue(game.notes.toString(), game.notes.any { "ngọc của đề cử 2: Công vật lý +7, Tỷ lệ chí mạng +3.5%, Tốc chạy +10%" in it })
     }
 
-    @Test fun aRingPressThatShowsNothingIsTriedOnceMoreThenLeft() {
+    /** The user's run stood paused at hero 53 when Android cancelled one hold of the ring. */
+    @Test fun aRingPressAndroidCancelledIsMadeAgain() {
+        val state = JSONObject()
+        val game = Game(cards = 7, cancelledHolds = 1).run(state, max = 2)
+        assertEquals(ProSimpleReader.Outcome.Done(2, false), game.outcome)
+        assertEquals(listOf("1" to 0, "2" to 1), game.photos)
+        assertEquals(listOf("1-ngoc" to 0, "2-ngoc" to 1), game.arcanaPhotos)
+        assertEquals(3, game.holds)
+        assertTrue(game.notes.toString(), game.notes.any { "bị ngắt giữa chừng" in it })
+        assertTrue(state.getJSONObject("arcana").has("1"))
+        // Cancelled every time: the combos are still all taken, without the panel.
+        val never = Game(cards = 7, cancelledHolds = 100).run(max = 2)
+        assertEquals(ProSimpleReader.Outcome.Done(2, false), never.outcome)
+        assertTrue(never.arcanaPhotos.isEmpty())
+        assertEquals(2 * ProSimpleReader.HOLD_TRIES, never.holds)
+    }
+
+    @Test fun aRingPressThatShowsNothingIsTriedAgainThenLeft() {
         val once = Game(cards = 7, bareHolds = 1).run(max = 2)
         assertEquals(ProSimpleReader.Outcome.Done(2, false), once.outcome)
         assertEquals(listOf("1-ngoc" to 0, "2-ngoc" to 1), once.arcanaPhotos)

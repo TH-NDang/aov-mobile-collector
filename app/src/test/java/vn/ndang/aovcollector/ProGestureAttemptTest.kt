@@ -77,6 +77,30 @@ class ProGestureAttemptTest {
         assertFalse(messages[1].contains("chưa gửi"))
     }
 
+    @Test fun aRepeatablePressAndroidCancelledGoesBackToTheReader() {
+        val hold = ProSimpleReader.ARCANA_HOLD
+        fun attempt(action: CalibrationAction, reason: String): Pair<List<String>, Boolean?> {
+            val finished = mutableListOf<String>()
+            var answer: Boolean? = null
+            ProGestureAttempt(action, action.points, profile, null, false, { finished.isEmpty() }, {}, { finished += it }).run(
+                null,
+                dispatch = { refused, completed ->
+                    refused(GestureFailure(reason, acceptedParts = 1))
+                    completed(false)
+                },
+                then = { answer = it }
+            )
+            return finished to answer
+        }
+        val (kept, answer) = attempt(hold, "android-cancelled")
+        assertTrue(kept.isEmpty())
+        assertEquals(false, answer)
+        assertTrue(attempt(hold, "android-rejected").first.isEmpty())
+        // Not knowing what happened, or a press that cannot be repeated, still stops the run.
+        assertTrue(attempt(hold, "unknown-outcome").first.single().contains("unknown-outcome"))
+        assertTrue(attempt(fine, "android-cancelled").first.single().contains("android-cancelled"))
+    }
+
     @Test fun failedFreshEvidenceNeverDispatchesApply() {
         var sent = false
         var message = ""

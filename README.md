@@ -1,4 +1,12 @@
-# AOV Mobile Collector — v0.13.65
+# AOV Mobile Collector — v0.13.66
+
+## v0.13.66: Đề cử Pro không dừng khi Android ngắt cú giữ vòng ngọc, tự thoát trang sự kiện
+
+Lượt chạy tiếp của người dùng (tướng 31 đến 52) dừng ở tướng 53 với "Android hủy thao tác; không tự bấm lại", và lúc vào game thì đứng 90 giây ở trang "Sự kiện trở lại".
+
+- **Cú giữ vòng số ngọc bị ngắt:** giữ vòng ngọc chỉ làm hiện bảng chỉ số trong lúc giữ, bấm lại không đổi gì trong game. Giờ khi Android hủy (hay không nhận) cú giữ này, app ghi một dòng "bị ngắt giữa chừng", xem lại màn rồi giữ lại. Mỗi combo được giữ tối đa 3 lần (trước là 2); cả 3 lần đều không thấy bảng thì bỏ qua ảnh ngọc của combo đó và chạy tiếp, không dừng lượt. Các thao tác khác (bấm Dùng combo, vuốt danh sách) vẫn dừng như cũ khi Android hủy, vì không chắc game đã nhận một phần hay chưa.
+- **Trang sự kiện có nút quay lại:** trang "Sự kiện trở lại" vẽ nút "<" lệch sang phải và xuống dưới một chút so với các trang khác, nên app không nhận ra. Giờ app nhận cả vị trí này và bấm quay lại như các trang khác (tối đa 3 lần).
+- Kiểm thử: ảnh trang "Sự kiện trở lại" của người dùng (đã che UID) thêm vào `app/src/test/resources/screens`; kiểm thử luồng giữ vòng ngọc bị hủy một lần và bị hủy mọi lần.
 
 ## v0.13.65: Đề cử Pro không dừng khi lưới Chọn tướng không cuộn
 
