@@ -212,14 +212,24 @@ object HeroGrid {
     private val arrowEnds = doubleArrayOf(.0296, .0806)
 
     /**
+     * Where else the same arrow is drawn, as a shift of the whole arrow: event pages such as "Sự kiện trở lại", which
+     * the game opened on its own on the way in and the user's run waited on for 90 seconds, put it a little further
+     * right and lower. Tapping [BACK_X], [BACK_Y] still lands on it.
+     */
+    private val arrowShifts = listOf(0.0 to 0.0, .0098 to .0028)
+
+    /**
      * Whether the white back arrow "<" is at the top left. The list, hero pages and skill panels have it;
      * the lobby does not, so a missing arrow means tapping there would do something else.
      */
-    fun hasBackArrow(width: Int, height: Int, readRow: (Int, IntArray) -> Unit): Boolean {
-        val tx = ARROW_TIP_X * width
-        val ty = ARROW_TIP_Y * height
-        val ex = ARROW_END_X * width
-        val ends = arrowEnds.map { it * height }
+    fun hasBackArrow(width: Int, height: Int, readRow: (Int, IntArray) -> Unit): Boolean =
+        arrowShifts.any { (dx, dy) -> hasBackArrow(width, height, dx, dy, readRow) }
+
+    private fun hasBackArrow(width: Int, height: Int, dx: Double, dy: Double, readRow: (Int, IntArray) -> Unit): Boolean {
+        val tx = (ARROW_TIP_X + dx) * width
+        val ty = (ARROW_TIP_Y + dy) * height
+        val ex = (ARROW_END_X + dx) * width
+        val ends = arrowEnds.map { (it + dy) * height }
         val pad = .012 * height
         val x0 = (tx - pad).toInt().coerceIn(0, width - 1)
         val x1 = (ex + pad).toInt().coerceIn(x0 + 1, width)

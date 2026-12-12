@@ -1,4 +1,49 @@
-# AOV Mobile Collector — v0.13.62
+# AOV Mobile Collector — v0.13.67
+
+## v0.13.67: lưu ZIP từng lần chạy của một lượt
+
+Người dùng chạy tiếp lượt Đề cử Pro đang dở để đỡ mất thời gian, nhưng lưu ZIP thì phải lưu cả lượt (509 MB, có cả 30 tướng đã gửi trước đó).
+
+- **Mỗi lần chạy là một phần:** lượt ghi vào `run.json` (`sessions`) giờ bắt đầu của mỗi lần chạy: Chạy, mỗi lần Tiếp tục sau khi tạm dừng, và mỗi lần mở lại lượt đã Dừng. Lượt cũ (như lượt đang dở) lấy các mốc này từ dòng "Bắt đầu lượt" / "Tiếp tục" của `events.txt`. Ảnh vẫn nằm đúng chỗ cũ, không chuyển thư mục.
+- **Thư mục chia theo lần chạy:** mở thư mục của lượt đã chạy tiếp, các thư mục tướng được xếp theo lần chạy đã ghi ra chúng, mỗi lần có một dòng đầu "Lần 3 · 12/12 08:34 → 09:21" với số thư mục, số ảnh, dung lượng và nút **Lưu ZIP** của riêng lần đó. Một thư mục đi trọn với lần chạy ghi ảnh mới nhất của nó, nên tướng bị ngắt giữa hai lần nằm trọn ở lần sau. Lần chạy không ghi ảnh nào thì không hiện.
+- **Chọn nhiều lần:** ⋮ của lượt → **Lưu ZIP theo lần chạy…** để tick nhiều lần (mặc định lần mới nhất). Ở chế độ Chọn, dòng đầu của mỗi lần có "Chọn lần này". ZIP được đặt tên theo lần, ví dụ `aov-pro-builds-20261212-005804-877-lan-3.zip`.
+- **ZIP một phần đọc được riêng:** luôn kèm `run.json`, `macro.json`, `pro-progress.json`, `events.txt` và nhật ký vào game, giải nén chồng lên ZIP trước thì ra đúng thư mục lượt.
+- Thư mục tướng của Đề cử Pro hiện tên tướng đọc được (từ `pro-progress.json`) thay cho "Lượt thu thập".
+- Kiểm thử: `RunSessionsTest` (mốc từ `events.txt` qua năm mới, gộp mốc trùng, chia thư mục theo lần chạy, tướng bị ngắt đi trọn với lần sau, hero.json đổi tên không kéo thư mục, ZIP một phần có đủ file của lượt và không có nhật ký riêng tư).
+
+## v0.13.66: Đề cử Pro không dừng khi Android ngắt cú giữ vòng ngọc, tự thoát trang sự kiện
+
+Lượt chạy tiếp của người dùng (tướng 31 đến 52) dừng ở tướng 53 với "Android hủy thao tác; không tự bấm lại", và lúc vào game thì đứng 90 giây ở trang "Sự kiện trở lại".
+
+- **Cú giữ vòng số ngọc bị ngắt:** giữ vòng ngọc chỉ làm hiện bảng chỉ số trong lúc giữ, bấm lại không đổi gì trong game. Giờ khi Android hủy (hay không nhận) cú giữ này, app ghi một dòng "bị ngắt giữa chừng", xem lại màn rồi giữ lại. Mỗi combo được giữ tối đa 3 lần (trước là 2); cả 3 lần đều không thấy bảng thì bỏ qua ảnh ngọc của combo đó và chạy tiếp, không dừng lượt. Các thao tác khác (bấm Dùng combo, vuốt danh sách) vẫn dừng như cũ khi Android hủy, vì không chắc game đã nhận một phần hay chưa.
+- **Trang sự kiện có nút quay lại:** trang "Sự kiện trở lại" vẽ nút "<" lệch sang phải và xuống dưới một chút so với các trang khác, nên app không nhận ra. Giờ app nhận cả vị trí này và bấm quay lại như các trang khác (tối đa 3 lần).
+- Kiểm thử: ảnh trang "Sự kiện trở lại" của người dùng (đã che UID) thêm vào `app/src/test/resources/screens`; kiểm thử luồng giữ vòng ngọc bị hủy một lần và bị hủy mọi lần.
+
+## v0.13.65: Đề cử Pro không dừng khi lưới Chọn tướng không cuộn
+
+Lượt chạy của người dùng dừng ở tướng 31 với "Danh sách không cuộn nhưng chưa thấy hàng cuối đầy đủ": lần đó game mở Chọn tướng ở đầu danh sách, hàng của tướng 31 bị cắt ở đáy, và hai lần vuốt xuống liền nhau lưới không nhúc nhích, dù 30 tướng trước vẫn cuộn bình thường. Giờ lần đầu gặp chuyện này trong một lượt chọn tướng, app vuốt về đầu danh sách, đo lại rồi tìm tiếp; chỉ khi lặp lại lần nữa mới dừng.
+
+## v0.13.64: chạy với tài khoản đang vào game, tắt được popup trực tiếp AIC
+
+- Khi bấm Chạy, danh sách tài khoản có thêm dòng đầu "Tài khoản đang vào game": app không đọc UID và không bao giờ đăng xuất, cứ thế chạy trên tài khoản đang mở. Chọn một tài khoản đã lưu thì vẫn như cũ (kiểm tra UID, sai thì đăng xuất rồi đăng nhập lại). App nhớ lựa chọn lần trước. Chưa lưu tài khoản nào thì hộp thoại có nút "Chạy với tài khoản đang vào".
+- Popup xem trực tiếp AIC 2026 đặt nút X tròn đè lên chữ "10 YEARS", nên phần trong vòng tròn không còn tối ở một bên và app không nhận ra nút. Giờ nút X tròn chỉ cần 3 trong 4 khe giữa các nét tối.
+- Sảnh với hình nền mới (tháng 12/2026) vẫn được nhận là sảnh: app dựa vào các biểu tượng trắng ở thanh dưới, không dựa vào hình nền.
+- Kiểm thử: ảnh popup và ảnh sảnh mới của người dùng (đã che UID) thêm vào `app/src/test/resources/screens`.
+
+## v0.13.63: Đề cử Pro chụp thêm bảng "Đặc tính cơ bản Ngọc" của mỗi combo
+
+Màn Chuẩn bị chỉ có biểu tượng ngọc, mà nhiều loại ngọc chung một biểu tượng, nên ảnh combo không đủ để biết đúng loại ngọc. Khi giữ tay vào vòng số ngọc (số 70/90 ở hàng Ngọc), game hiện bảng tổng chỉ số của trang ngọc; từ tổng này tính ra được đúng loại ngọc.
+
+- **Sau mỗi ảnh combo**, app giữ vòng số ngọc 2,2 giây và chụp trong lúc còn giữ. Ảnh lưu cạnh ảnh combo: `pro-001-1.png` là combo, `pro-001-1-ngoc.png` là bảng ngọc của combo đó.
+- **Đọc luôn chỉ số:** app đọc bảng (đọc gấp đôi kích thước cho rõ số nhỏ) và ghi vào `pro-progress.json`, mục `arcana` của từng tướng, theo số thứ tự combo: tên chỉ số, mã chỉ số, giá trị, đơn vị, số cấp ngọc, cùng chữ đọc được ở hàng ngọc (số lượng ×5, ×10). Nhật ký ghi một dòng như "Pro: ngọc của đề cử 1: Công vật lý +6, Tỷ lệ chí mạng +3.5%, …".
+- **Không thấy bảng:** app nhìn lại một lần trong lúc còn giữ, rồi giữ lại thêm một lần. Vẫn không thấy thì ghi "bỏ qua ảnh ngọc", lưu ảnh chẩn đoán `…-diagnostic-ngoc-N.png` và chạy tiếp các combo khác.
+- **Game rời màn Chuẩn bị sau khi giữ** (nếu game coi cú giữ là một lần bấm): app dừng với lý do rõ và lưu `…-diagnostic-sau-ngoc-N.png`. Mở lại Chuẩn bị rồi bấm Tiếp tục.
+- **Bị ngắt giữa hai ảnh:** combo chỉ được tính là xong khi đã có cả ảnh bảng ngọc, nên lần Tiếp tục bấm Dùng combo lại và chụp nốt; ảnh combo đã có được giữ nguyên.
+- **Chỉnh từng bước** có thêm bước "Pro: giữ vòng số ngọc" nếu điểm giữ trên máy bạn lệch.
+- Mỗi combo lâu thêm khoảng 4 giây.
+
+Kiểm tra: kiểm thử đọc bảng theo đúng vị trí chữ trên ảnh Kil'Groth bạn gửi (cột trái/phải tách rời, gộp một dòng, dấu phẩy thập phân, chữ đọc sai một hai ký tự); kiểm thử luồng: mỗi combo có ảnh ngọc, bảng không hiện lần đầu thì giữ lại, không hiện hẳn thì bỏ qua, game rời Chuẩn bị thì dừng. Trên máy ảo, OCR thật đọc phần bảng cắt từ ảnh của bạn (đã bỏ phần có UID). Chưa chạy trên game thật.
+
 
 ## v0.13.62: Thống kê kéo và chụp nhanh hơn, chỉ chụp khi bảng đã vẽ xong, không sót hàng
 

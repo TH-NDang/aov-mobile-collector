@@ -55,7 +55,9 @@ class GameEntryTest {
             "trailer" to GameScreens.Kind.POPUP, "reward-stars" to GameScreens.Kind.OTHER, "reward-match" to GameScreens.Kind.OTHER,
             "reward-skins" to GameScreens.Kind.OTHER, "reward-summary" to GameScreens.Kind.POPUP, "lobby-new" to GameScreens.Kind.LOBBY,
             "login" to GameScreens.Kind.LOGIN, "profile" to GameScreens.Kind.HERO_PAGE, "uid-dialog" to GameScreens.Kind.POPUP,
-            "garena-form" to GameScreens.Kind.OTHER
+            "garena-form" to GameScreens.Kind.OTHER,
+            // "Su kien tro lai", opened by the game on the way in: its back arrow sits a little right of the usual one.
+            "event-return" to GameScreens.Kind.HERO_PAGE
         )
         for ((name, kind) in expected) {
             val reading = screen(name).reading()
@@ -145,6 +147,21 @@ class GameEntryTest {
                 screen(name).close()
             )
         }
+    }
+
+    @Test fun closesALivePopupWhoseXSitsOnTheArtOfItsTitle() {
+        // AIC 2026: the circled X is drawn over the "10" of "10 YEARS", with art inside the circle on one side.
+        val reading = screen("popup-live-10years").reading()
+        assertEquals(GameScreens.Kind.POPUP, reading.kind)
+        val (x, y) = reading.close!!
+        assertTrue("$x,$y", abs(x - .835) < .006 && abs(y - .077) < .012)
+    }
+
+    @Test fun aNewLobbyArtIsStillTheLobby() {
+        // The lobby of December 2026, a light ice-blue art behind the same bottom bar.
+        val s = screen("lobby-frost")
+        assertEquals(GameScreens.Kind.LOBBY, s.reading().kind)
+        assertNull(s.close())
     }
 
     /** Draws an X with a dark backdrop, as a close button, of half size [r] px centred at ([cx], [cy]). */

@@ -28,6 +28,12 @@ object Accounts {
     }
 
     const val OPEN = "manageAccounts"
+
+    /**
+     * The run's account when the player chose to keep the account the game is logged in to: no UID is checked and the
+     * app never logs out. Not a saved record, so [load] finds nothing for it.
+     */
+    const val CURRENT = "current-account"
     private const val RECORDS = "accounts-v2"
     private const val SELECTED = "selected-id"
     private const val KEY = "aov-test-account"
