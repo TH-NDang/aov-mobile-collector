@@ -1,4 +1,13 @@
-# AOV Mobile Collector — v0.13.69
+# AOV Mobile Collector — v0.13.70
+
+## v0.13.70: Trang phục tướng nhận dải hiệu ứng ở mọi vị trí, nhận hoạt cảnh đúng cách
+
+Ảnh người dùng gửi (Marja, Huyết Mẫu Tà Linh): app không bấm dải hiệu ứng ở góc dưới trái.
+
+- **Dải hiệu ứng:** các biểu tượng nằm giữa khung tối nên chỗ của chúng đổi theo số biểu tượng: 4 biểu tượng và mũi tên thì bắt đầu ở x 222, còn 3 biểu tượng thì ở 275, 325, 377. Bản trước chỉ tìm ở 222 và 275. Giờ app nhận chính cái khung tối trong suốt (x 181–450, y 930–1018, tối hơn nền ngay ngoài nó ở ít nhất 3 cạnh) và một biểu tượng sáng bên trong, rồi chạm vào biểu tượng đầu tiên. Trang phục không có hiệu ứng thì chỗ đó chỉ có trái tim, không có khung, nên app vẫn không bấm.
+- **Gạch vàng dưới tab Tr.phục:** gạch này trong suốt, nằm trên hình nền sáng thì nhạt thành màu kem (238, 213, 156) nên trước không được nhận. Giờ app nhận cả màu này.
+- **Hoạt cảnh:** nút tròn "AOV" trong ảnh của người dùng là nút nổi của chính app, không có trong ảnh app tự chụp. Giờ app nhận màn hoạt cảnh khi tab, lưới, dải và danh sách đều mất mà nút quay lại "<" của game vẫn còn, và trên màn không đọc được chữ của trang.
+- Kiểm thử: ảnh Huyết Mẫu Tà Linh (đã che UID) thêm vào `skin-strip3.jpg` (dải 3 biểu tượng ở giữa, tab, lưới 3 ô, ô đang chọn).
 
 ## v0.13.69: Trang phục tướng chạm qua hoạt cảnh chiếu toàn màn
 

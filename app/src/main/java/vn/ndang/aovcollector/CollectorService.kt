@@ -5923,9 +5923,9 @@ class CollectorService : AccessibilityService() {
                     try {
                         io.execute {
                             val read = try {
-                                val page = SkinScreens.read(b.width, b.height) { y, line ->
-                                    b.getPixels(line, 0, b.width, 0, y, b.width, 1)
-                                }
+                                val rows = { y: Int, line: IntArray -> b.getPixels(line, 0, b.width, 0, y, b.width, 1) }
+                                // A page gone but the back arrow: a skin animation playing full screen.
+                                val page = SkinScreens.read(b.width, b.height, rows) { HeroGrid.hasBackArrow(b.width, b.height, rows) }
                                 val words = if (text == SkinReader.Text.PAGE) GameText.skinWords(b) else emptyList()
                                 val effects = if (text == SkinReader.Text.LIST && page.panel) GameText.skinEffects(b) else emptyList()
                                 Triple(page, words, effects)

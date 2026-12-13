@@ -143,6 +143,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private var cellAgain = false
     private var stripAgain = false
 
+    /** Where the strip was touched to open the effect list: the same touch closes it. */
+    private var stripX = SkinScreens.STRIP_TAP_X
+
     fun start() = open(0, 0, 0)
 
     private fun fail(reason: String) {
@@ -380,7 +383,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             if (page.strip && edge) screen.note("Trang phục $number: thấy dải nhưng trái tim ở mép trái; không bấm")
             if (page.strip && !edge) {
                 look.done(null)
-                tap(SkinScreens.STRIP_TAP_X, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
+                tap(page.stripX.also { stripX = it }, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
                     wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
                 }
             } else {
@@ -437,7 +440,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                 stripAgain = true
                 look.done(null)
                 screen.note("Trang phục $number: chưa thấy danh sách hiệu ứng; bấm dải lần nữa")
-                return@look tap(SkinScreens.STRIP_TAP_X, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
+                return@look tap(page.stripX.also { stripX = it }, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
                     wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
                 }
             }
@@ -450,7 +453,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
 
     /** Closes the effect list: a tap on the strip again, then on empty ground beside it. */
     private fun close(tries: Int, then: () -> Unit) {
-        val (x, y) = if (tries == 0) SkinScreens.STRIP_TAP_X to SkinScreens.STRIP_TAP_Y else SkinScreens.OUTSIDE_X to SkinScreens.OUTSIDE_Y
+        val (x, y) = if (tries == 0) stripX to SkinScreens.STRIP_TAP_Y else SkinScreens.OUTSIDE_X to SkinScreens.OUTSIDE_Y
         tap(x, y, "chỗ đóng danh sách hiệu ứng") { wait(CLOSE_WAIT_MS) { closed(tries, then) } }
     }
 

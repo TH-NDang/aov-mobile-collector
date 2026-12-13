@@ -1,9 +1,7 @@
 package vn.ndang.aovcollector
 
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -59,14 +57,25 @@ object SkinScreens {
     private const val ANCHOR = .78
     private const val CELL = .60
 
-    /** The strip of effect icons: the band through the icons, the first icon's middle and the step between icons. */
-    private const val STRIP_TOP = .884
-    private const val STRIP_BOTTOM = .921
-    private const val STRIP_LEFT = .0625
-    private const val STRIP_RIGHT = .2917
-    private const val FIRST_ICON_X = 222.0 / 2400
-    private const val ICON_STEP = 53.0 / 2400
-    const val STRIP_TAP_X = FIRST_ICON_X
+    /**
+     * The strip of effect icons: a dark see-through box (x 181–450, y 930–1018 of 2400x1080) that darkens what is
+     * behind it, the icons in a row through its middle, 53 px apart and centred in the box, so their places follow
+     * their number: 222, 275… with four and an arrow (Phù Quang Mạc Ảnh), 275, 325, 377 with three (Huyết Mẫu Tà Linh).
+     * The heart of a skin without effects stands where the box would be, with no box.
+     */
+    private const val BOX_LEFT_X = 181.0 / 2400
+    private const val BOX_RIGHT_X = 450.0 / 2400
+    private const val BOX_TOP_Y = 930.0 / 1080
+    private const val BOX_BOTTOM_Y = 1018.0 / 1080
+    private const val ICONS_TOP = .875
+    private const val ICONS_BOTTOM = .930
+
+    /** Inside the box against just outside it, at each edge: this much darker, on at least three edges. */
+    private const val BOX_SHADE = .82
+    private const val BOX_STEP = 5
+
+    /** Where to touch the strip when no icon was placed: the first icon of a full strip. */
+    const val STRIP_TAP_X = 222.0 / 2400
     const val STRIP_TAP_Y = .903
 
     /** Empty ground right of the strip and the heart, left of the price: a second way to close the effect list. */
@@ -75,15 +84,10 @@ object SkinScreens {
 
     /**
      * A skin whose animation ("hoạt cảnh") was downloaded plays it full screen when chosen: the page's tabs, grid
-     * and strip are gone, only the back arrow and a round "AOV" button at the bottom left are on it, until the screen
-     * is touched. The button is a flat dark disk with a thin light ring and white letters.
+     * and strip are gone and only the game's back arrow is left, until the screen is touched (the round "AOV" in the
+     * user's screenshot is this app's own floating button, hidden from its screenshots). A touch at the top middle,
+     * away from the arrow, brings the page back.
      */
-    private const val VIDEO_BUTTON_X = 333.0 / 2400
-    private const val VIDEO_BUTTON_Y = 793.0 / 1080
-    private const val VIDEO_BUTTON_R = 76.0 / 1080
-    private val VIDEO_TEXT = doubleArrayOf(302.0 / 2400, 780.0 / 1080, 365.0 / 2400, 803.0 / 1080)
-
-    /** A touch that brings the page back over the animation: the top middle, away from the back arrow and the button. */
     const val VIDEO_TAP_X = .50
     const val VIDEO_TAP_Y = .10
 
@@ -134,8 +138,18 @@ object SkinScreens {
         override fun toString() = "ô ${column + 1} ở ${(x * 100).roundToInt()}%,${(y * 100).roundToInt()}%"
     }
 
-    /** What one screenshot of the skin tab shows. */
-    class Page(val tab: Tab?, val cells: List<Cell>, val strip: Boolean, val panel: Boolean, val video: Boolean = false)
+    /**
+     * What one screenshot of the skin tab shows. [stripX]: where to touch the strip, its first icon. [video]: the
+     * page gone and only the back arrow left, an animation playing over it.
+     */
+    class Page(
+        val tab: Tab?,
+        val cells: List<Cell>,
+        val strip: Boolean,
+        val panel: Boolean,
+        val video: Boolean = false,
+        val stripX: Double = STRIP_TAP_X
+    )
 
     fun distance(a: IntArray, b: IntArray): Int {
         if (a.size != b.size || a.isEmpty()) return Int.MAX_VALUE
@@ -144,20 +158,24 @@ object SkinScreens {
         return (sum / a.size).toInt()
     }
 
-    fun read(width: Int, height: Int, rows: (Int, IntArray) -> Unit): Page {
+    /** [arrow] tells whether the game's back arrow is at the top left ([HeroGrid.hasBackArrow]); asked only when the page is gone. */
+    fun read(width: Int, height: Int, rows: (Int, IntArray) -> Unit, arrow: () -> Boolean = { false }): Page {
         val image = Rows(width, height, rows)
-        return Page(tab(image), cells(image), strip(image), panel(image), video(image))
+        val tab = tab(image)
+        val cells = cells(image)
+        val icon = strip(image)
+        val panel = panel(image)
+        val gone = tab == null && cells.isEmpty() && icon == null && !panel
+        return Page(tab, cells, icon != null, panel, gone && arrow(), icon ?: STRIP_TAP_X)
     }
 
     fun tab(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = tab(Rows(width, height, rows))
 
     fun cells(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = cells(Rows(width, height, rows))
 
-    fun strip(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = strip(Rows(width, height, rows))
+    fun strip(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = strip(Rows(width, height, rows)) != null
 
     fun panel(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = panel(Rows(width, height, rows))
-
-    fun video(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = video(Rows(width, height, rows))
 
     /** How clearly a picture of [column] with its top at [top] pixels shows ([outline]); for diagnostics. */
     internal fun outline(width: Int, height: Int, rows: (Int, IntArray) -> Unit, column: Int, top: Int) =
@@ -192,7 +210,11 @@ object SkinScreens {
 
     private fun change(p: Int, q: Int) = abs(r(p) - r(q)) + abs(g(p) - g(q)) + abs(b(p) - b(q))
 
-    private fun gold(p: Int) = r(p) > 170 && g(p) > 130 && b(p) < 140 && r(p) - b(p) > 60
+    /**
+     * The gold line under the open tab. It is see-through: over pale art (Huyết Mẫu Tà Linh) it comes out as a light
+     * cream, (238, 213, 156), still warmer than the grey line under the other tab.
+     */
+    private fun gold(p: Int) = r(p) > 170 && g(p) > 130 && r(p) >= g(p) && r(p) - b(p) > 50
 
     private fun cream(p: Int) = r(p) > 200 && g(p) > 190 && b(p) > 150
 
@@ -356,83 +378,59 @@ object SkinScreens {
         return side(l - reach, l + reach) && side(r - reach, r + reach)
     }
 
-    /**
-     * The strip of effect icons: lit icons [ICON_STEP] apart from [FIRST_ICON_X] on its dark band, the first two at
-     * least (an icon and the ">" after the last). The heart alone is one wider blot nearer the edge, and the default
-     * skin's video picture lights no such row.
-     */
-    private fun strip(image: Rows): Boolean {
-        val x0 = image.x(STRIP_LEFT)
-        val x1 = image.x(STRIP_RIGHT)
-        val ys = (image.y(STRIP_TOP)..image.y(STRIP_BOTTOM) step 2).toList()
-        val lit = BooleanArray(x1 - x0) { i ->
+    /** The strip of effect icons ([BOX_LEFT_X]): the middle of its first icon, or null when there is none. */
+    private fun strip(image: Rows): Double? {
+        val l = image.x(BOX_LEFT_X)
+        val r = image.x(BOX_RIGHT_X)
+        val t = image.y(BOX_TOP_Y)
+        val b = image.y(BOX_BOTTOM_Y)
+        val inset = maxOf(3, (5 * image.sx).roundToInt())
+        val band = maxOf(4, (12 * image.sx).roundToInt())
+        val bandY = maxOf(3, (6 * image.sy).roundToInt())
+
+        fun mean(x0: Int, x1: Int, y0: Int, y1: Int): Double {
+            var sum = 0L
+            var n = 0
+            for (y in y0 until y1 step 2) {
+                for (x in x0 until x1 step 2) {
+                    sum += luma(image.px(x, y))
+                    n++
+                }
+            }
+            return if (n == 0) 0.0 else sum.toDouble() / n
+        }
+        val midTop = t + (b - t) / 8
+        val midBottom = b - (b - t) / 8
+        val edges = listOf(
+            mean(l + inset, l + inset + band, midTop, midBottom) to mean(l - inset - band, l - inset, midTop, midBottom),
+            mean(r - inset - band, r - inset, midTop, midBottom) to mean(r + inset, r + inset + band, midTop, midBottom),
+            mean(l + band, r - band, t + inset, t + inset + bandY) to mean(l + band, r - band, t - inset - bandY, t - inset),
+            mean(l + band, r - band, b - inset - bandY, b - inset) to mean(l + band, r - band, b + inset, b + inset + bandY)
+        )
+        val darker = edges.count { (inside, outside) -> inside <= outside * BOX_SHADE && outside - inside >= BOX_STEP }
+        if (darker < 3) return null
+        // The icons: light columns through the middle of the box, no wider than an icon.
+        val ys = (image.y(ICONS_TOP)..image.y(ICONS_BOTTOM) step 2).toList()
+        val x0 = l + inset
+        val x1 = r - inset
+        val lit = BooleanArray(maxOf(0, x1 - x0)) { i ->
             val values = ys.map { luma(image.px(x0 + i, it)) }.sorted()
             values[(values.size * 9 / 10).coerceAtMost(values.size - 1)] > 150
         }
-        val runs = ArrayList<IntRange>()
+        val widest = maxOf(8, (44 * image.sx).roundToInt())
         var start = -1
-        for (i in lit.indices) {
-            if (lit[i] && start < 0) start = i
-            if (!lit[i] && start >= 0) {
-                runs += (x0 + start) until (x0 + i)
+        for (i in 0..lit.size) {
+            val on = i < lit.size && lit[i]
+            if (on && start < 0) start = i
+            if (!on && start >= 0) {
+                if (i - start in 2..widest) return (x0 + (start + i - 1) / 2.0) / image.width
                 start = -1
             }
         }
-        if (start >= 0) runs += (x0 + start) until x1
-        val widest = maxOf(8, (40 * image.sx).roundToInt())
-        val slack = maxOf(6, (12 * image.sx).roundToInt())
-
-        fun icon(n: Int) = runs.any { run ->
-            val middle = (run.first + run.last) / 2.0
-            run.last - run.first + 1 <= widest && abs(middle - (FIRST_ICON_X + n * ICON_STEP) * image.width) <= slack
-        }
-        if (!icon(0) || !icon(1)) return false
-        // Between the first two icons, the strip's own dark band.
-        val gapX = image.x(FIRST_ICON_X + ICON_STEP / 2)
-        val gap = ys.map { luma(image.px(gapX, it)) }.average()
-        return gap < 120
+        return null
     }
 
     /** The effect list: both its margins one even navy, above its bottom edge. */
-
-    /** The round "AOV" button of a skin animation playing full screen ([VIDEO_BUTTON_X]). */
-    private fun video(image: Rows): Boolean {
-        val cx = image.x(VIDEO_BUTTON_X)
-        val cy = image.y(VIDEO_BUTTON_Y)
-        val radius = VIDEO_BUTTON_R * image.height
-        // Inside, around the letters: one flat dark colour.
-        val inside = ArrayList<Int>()
-        for (f in listOf(.66, .76, .87)) {
-            for (a in 0 until 24) {
-                val t = a * Math.PI / 12
-                inside += luma(image.px((cx + f * radius * cos(t)).roundToInt(), (cy + f * radius * sin(t)).roundToInt()))
-            }
-        }
-        val mean = inside.average()
-        val spread = sqrt(inside.sumOf { (it - mean) * (it - mean) } / inside.size)
-        if (mean > 70 || spread > 5) return false
-        // The ring: lighter than the inside on most rays, within a few pixels of where it is drawn.
-        var lit = 0
-        for (a in 0 until 16) {
-            val t = a * Math.PI / 8
-            val brightest = (-4..4).maxOf { d ->
-                val r = radius + d * image.sy
-                luma(image.px((cx + r * cos(t)).roundToInt(), (cy + r * sin(t)).roundToInt()))
-            }
-            if (brightest >= mean + 20) lit++
-        }
-        if (lit < 12) return false
-        // The white letters.
-        var white = 0
-        var all = 0
-        for (y in image.y(VIDEO_TEXT[1])..image.y(VIDEO_TEXT[3]) step 2) {
-            for (x in image.x(VIDEO_TEXT[0])..image.x(VIDEO_TEXT[2]) step 2) {
-                all++
-                if (luma(image.px(x, y)) > 180) white++
-            }
-        }
-        return all > 0 && white >= all * .12
-    }
 
     private fun panel(image: Rows): Boolean = PANEL_MARGINS.all { (left, right) ->
         var sr = 0.0
@@ -488,10 +486,9 @@ object SkinScreens {
         GameScreens.plain(it.text).let { p -> p == "trphuc" || p == "trangphuc" } && it.x < .30 && it.y in 0.20..0.30
     }
 
-    /** A skin animation playing full screen: its round button, by its pixels or its "AOV" letters. */
-    fun video(page: Page, words: List<GameScreens.Word>) = page.tab == null &&
-        !page.panel &&
-        (page.video || words.any { GameScreens.plain(it.text) == "aov" && it.x < .25 && it.y in 0.62..0.85 })
+    /** A skin animation playing full screen: the page gone but the back arrow, and none of the page's words read. */
+    fun video(page: Page, words: List<GameScreens.Word>) =
+        page.video && !heroPage(words) && skinsTab(words) == null && skinName(words).isBlank()
 
     /** The hero page's own title, "Chi tiết" at the top left, on both of its tabs. */
     fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "chitiet" && it.x < .25 && it.y < .10 }

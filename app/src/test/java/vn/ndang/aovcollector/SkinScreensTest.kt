@@ -11,7 +11,7 @@ class SkinScreensTest {
     private class Shot(val width: Int, val height: Int, val pixels: IntArray) {
         val rows: (Int, IntArray) -> Unit = { y, row -> System.arraycopy(pixels, y * width, row, 0, width) }
 
-        fun page() = SkinScreens.read(width, height, rows)
+        fun page() = SkinScreens.read(width, height, rows) { HeroGrid.hasBackArrow(width, height, rows) }
     }
 
     /**
@@ -19,7 +19,9 @@ class SkinScreensTest {
      * pictures sent, the UID at the bottom blanked: [default] the default skin in the small-square view, [effects]
      * Phù Quang Mạc Ảnh with its strip of effect icons, [open] the same with the effect list open, [plain] Yêu nữ săn mồi
      * without effects (the heart where the strip would be), [cards] the large-card view; [video] a skin's animation
-     * playing full screen once chosen (sent the same day, 2400x1080, UID blanked). JPEG decoded by the JDK's
+     * playing full screen once chosen, [strip3] Huyết Mẫu Tà Linh, whose three icons sit in the middle of the strip
+     * (both sent later the same day at 2400x1080, UID blanked; the round "AOV" on them is this app's own floating
+     * button, not in its screenshots). JPEG decoded by the JDK's
      * ImageIO, reached by reflection as in [GameEntryTest].
      */
     private fun shot(name: String): Shot {
@@ -49,6 +51,7 @@ class SkinScreensTest {
     private val plain by lazy { shot("plain").page() }
     private val cards by lazy { shot("cards").page() }
     private val video by lazy { shot("video").page() }
+    private val strip3 by lazy { shot("strip3").page() }
 
     @Test fun theSkinTabIsToldByItsGoldLine() {
         listOf(default, effects, open, plain, cards).forEach { assertEquals(SkinScreens.Tab.SKINS, it.tab) }
@@ -99,21 +102,30 @@ class SkinScreensTest {
         assertFalse(cards.strip)
     }
 
-    @Test fun aSkinAnimationPlayingFullScreenIsToldByItsRoundButton() {
+    @Test fun aSkinAnimationPlayingFullScreenLeavesOnlyTheBackArrow() {
         assertTrue(video.video)
         assertEquals(null, video.tab)
         assertTrue(video.cells.isEmpty())
         assertFalse(video.strip)
         assertFalse(video.panel)
         assertTrue(SkinScreens.video(video, emptyList()))
-        listOf(default, effects, open, plain, cards).forEach {
+        listOf(default, effects, open, plain, cards, strip3).forEach {
             assertFalse(it.video)
             assertFalse(SkinScreens.video(it, emptyList()))
         }
-        // Read by its letters when the pixels miss it.
-        val noPixels = SkinScreens.Page(null, emptyList(), false, false)
-        assertTrue(SkinScreens.video(noPixels, listOf(word("AOV", .125, .72, .152, .745))))
-        assertFalse(SkinScreens.video(noPixels, emptyList()))
+        // The page's own words read on it: not an animation, whatever the pixels say.
+        assertFalse(SkinScreens.video(video, listOf(word("Chi tiết", .13, .035, .19, .075))))
+    }
+
+    @Test fun theStripIsFoundWhereverItsIconsSit() {
+        // Four icons and an arrow from the box's left; three in its middle.
+        assertEquals(222.0 / 2400, effects.stripX, 8.0 / 2400)
+        assertTrue(strip3.strip)
+        assertEquals(275.0 / 2400, strip3.stripX, 8.0 / 2400)
+        assertEquals(SkinScreens.Tab.SKINS, strip3.tab)
+        assertFalse(strip3.panel)
+        assertEquals(listOf(0, 1, 0), strip3.cells.map { it.column })
+        assertEquals(listOf(false, false, true), strip3.cells.map { it.chosen })
     }
 
     @Test fun theEffectListIsSeenOnlyWhenOpen() {
