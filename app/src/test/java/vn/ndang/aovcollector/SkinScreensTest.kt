@@ -1,0 +1,156 @@
+package vn.ndang.aovcollector
+
+import java.io.InputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SkinScreensTest {
+    private class Shot(val width: Int, val height: Int, val pixels: IntArray) {
+        val rows: (Int, IntArray) -> Unit = { y, row -> System.arraycopy(pixels, y * width, row, 0, width) }
+
+        fun page() = SkinScreens.read(width, height, rows)
+    }
+
+    /**
+     * The user's screenshots of Marja's skin tab (13/12/2026), brought to the phone's 2400x1080 from the smaller
+     * pictures sent, the UID at the bottom blanked: [default] the default skin in the small-square view, [effects]
+     * Phù Quang Mạc Ảnh with its strip of effect icons, [open] the same with the effect list open, [plain] Yêu nữ săn mồi
+     * without effects (the heart where the strip would be), [cards] the large-card view. JPEG decoded by the JDK's
+     * ImageIO, reached by reflection as in [GameEntryTest].
+     */
+    private fun shot(name: String): Shot {
+        System.setProperty("java.awt.headless", "true")
+        val image = javaClass.getResourceAsStream("/screens/skin-$name.jpg")!!.use {
+            Class.forName("javax.imageio.ImageIO").getMethod("read", InputStream::class.java).invoke(null, it)!!
+        }
+        val type = image.javaClass
+        val w = type.getMethod("getWidth").invoke(image) as Int
+        val h = type.getMethod("getHeight").invoke(image) as Int
+        val get = type.getMethod(
+            "getRGB",
+            Int::class.java,
+            Int::class.java,
+            Int::class.java,
+            Int::class.java,
+            IntArray::class.java,
+            Int::class.java,
+            Int::class.java
+        )
+        return Shot(w, h, get.invoke(image, 0, 0, w, h, null, 0, w) as IntArray)
+    }
+
+    private val default by lazy { shot("default").page() }
+    private val effects by lazy { shot("effects").page() }
+    private val open by lazy { shot("effects-open").page() }
+    private val plain by lazy { shot("plain").page() }
+    private val cards by lazy { shot("cards").page() }
+
+    @Test fun theSkinTabIsToldByItsGoldLine() {
+        listOf(default, effects, open, plain, cards).forEach { assertEquals(SkinScreens.Tab.SKINS, it.tab) }
+    }
+
+    @Test fun theSmallSquaresAreFoundWhereverTheBoxIsScrolled() {
+        // The box at its top: Marja's default skin and Lam Hải yêu cơ, then two golden skins; the third row is cut.
+        rows(default, .372, .560)
+        // Scrolled: both rows lower in the box, none cut at its top.
+        rows(effects, .418, .606)
+        rows(plain, .418, .606)
+        assertTrue((default.cells + effects.cells + plain.cells).all { it.loaded })
+    }
+
+    @Test fun theChosenSkinHasTheCreamFrame() {
+        assertEquals(listOf(true, false, false, false), default.cells.map { it.chosen })
+        assertEquals(listOf(false, false, true, false), effects.cells.map { it.chosen })
+        assertEquals(listOf(false, false, true, false), plain.cells.map { it.chosen })
+    }
+
+    @Test fun aSkinIsKnownAgainAfterTheBoxScrolls() {
+        // Yêu nữ săn mồi: second row in Phù Quang's shot, first row in its own; chosen in one, not in the other.
+        assertTrue(effects.cells[0].same(plain.cells[2]))
+        assertTrue(effects.cells[1].same(plain.cells[3]))
+        // The golden skins: second row at the top of the box, first row once scrolled.
+        assertTrue(default.cells[2].same(plain.cells[0]))
+        assertTrue(default.cells[3].same(plain.cells[1]))
+        // Every skin on one screen differs from every other.
+        val all = default.cells + effects.cells
+        for (i in all.indices) {
+            for (j in i + 1 until all.size) {
+                val known = setOf(i, j) == setOf(2, 4) || setOf(i, j) == setOf(3, 5)
+                if (!known) assertFalse("$i ~ $j", all[i].same(all[j]))
+            }
+        }
+    }
+
+    @Test fun noGridInTheCardViewOrUnderTheEffectList() {
+        assertTrue(cards.cells.isEmpty())
+        assertTrue(open.cells.isEmpty())
+    }
+
+    @Test fun theStripOfEffectsIsToldFromTheHeartAndTheVideo() {
+        assertTrue(effects.strip)
+        assertTrue(open.strip)
+        assertFalse(plain.strip)
+        assertFalse(default.strip)
+        assertFalse(cards.strip)
+    }
+
+    @Test fun theEffectListIsSeenOnlyWhenOpen() {
+        assertTrue(open.panel)
+        assertFalse(effects.panel)
+        assertFalse(plain.panel)
+        assertFalse(default.panel)
+        assertFalse(cards.panel)
+    }
+
+    private fun word(text: String, left: Double, top: Double, right: Double, bottom: Double) =
+        GameScreens.Word(text, left, top, right, bottom)
+
+    @Test fun namesAndTheHeartAreReadFromTheirPlaces() {
+        // Lines as ML Kit gives them on the screenshot of Phù Quang Mạc Ảnh (boxes measured on it).
+        val words = listOf(
+            word("Chi tiết", .12, .025, .19, .085),
+            word("Chi tiết", .098, .232, .14, .262),
+            word("Tr.phục", .187, .232, .23, .262),
+            word("Phù Quang Mạc Ảnh", .743, .249, .862, .278),
+            word("Marja", .743, .302, .805, .356),
+            word("Thêm vào", .198, .952, .246, .972),
+            word("d.sách", .207, .97, .238, .99),
+            word("499", .452, .918, .473, .945),
+            word("Mua tr.phục", .49, .914, .562, .95)
+        )
+        assertEquals("Phù Quang Mạc Ảnh", SkinScreens.skinName(words))
+        assertEquals("Marja", SkinScreens.heroName(words))
+        assertFalse(SkinScreens.heartAtEdge(words))
+        assertEquals("Tr.phục", SkinScreens.skinsTab(words)?.text)
+        assertFalse(SkinScreens.cardView(words))
+        // Yêu nữ săn mồi: no strip, the heart's caption near the edge.
+        val plainWords = listOf(word("Yêu nữ săn mồi", .743, .247, .834, .278), word("Thêm vào", .081, .952, .129, .972))
+        assertTrue(SkinScreens.heartAtEdge(plainWords))
+        // The large cards: "Share" under the chosen card.
+        assertTrue(SkinScreens.cardView(listOf(word("Share", .11, .705, .155, .74))))
+        assertNull(SkinScreens.heroName(emptyList()))
+    }
+
+    @Test fun theEffectLinesAreTakenFromInsideTheList() {
+        val words = listOf(
+            word("Vũ điệu thướt tha, uyển chuyển", .109, .385, .264, .41),
+            word("kiều mị", .109, .41, .15, .432),
+            word("Hiệu ứng quang ảnh tinh mỹ", .109, .468, .27, .495),
+            word("Phù Quang Mạc Ảnh", .743, .249, .862, .278),
+            word("Tr.phục", .187, .232, .23, .262),
+            word("Thêm vào", .198, .952, .246, .972)
+        )
+        // The wrapped "kiều mị" joins its effect; the tab caption above the list is left out.
+        assertEquals(listOf("Vũ điệu thướt tha, uyển chuyển kiều mị", "Hiệu ứng quang ảnh tinh mỹ"), SkinScreens.effects(words))
+    }
+
+    /** Two whole rows of two pictures, their middles at [first] and [second] of the height, give or take 8 pixels (the chosen one's frame pulls it up). */
+    private fun rows(page: SkinScreens.Page, first: Double, second: Double) {
+        assertEquals(listOf(0, 1, 0, 1), page.cells.map { it.column })
+        listOf(first, first, second, second).zip(page.cells).forEach { (y, cell) -> assertEquals(y, cell.y, .008) }
+        page.cells.forEach { assertEquals(if (it.column == 0) .125 else .195, it.x, .004) }
+    }
+}

@@ -1,4 +1,16 @@
-# AOV Mobile Collector — v0.13.67
+# AOV Mobile Collector — v0.13.68
+
+## v0.13.68: Trang phục tướng, mỗi trang phục một ảnh
+
+Người dùng muốn chụp hết trang phục của từng tướng để ghi lại tên, hiệu ứng, xét lại bậc và sau này bổ sung video.
+
+- **Tác vụ mới "Trang phục tướng"** (Chọn macro, ngay dưới Lấy thông tin tướng): cùng ba cách như Lấy thông tin tướng (theo tên, các ô đầu danh sách, tướng đang mở), có tự vào game. Mỗi tướng: chọn tướng trên danh sách, sang tab **Tr.phục**, rồi chụp từng trang phục; xong bấm quay lại danh sách.
+- **Ở tab Tr.phục:** đang ở Chi tiết thì app bấm Tr.phục; đang ở chế độ thẻ lớn (có nút Share) thì bấm nút đổi sang **ô vuông nhỏ**. Lưới được vuốt về đầu, ô đầu (dáng mặc định của tướng, có video ở góc dưới trái) được **bỏ qua**, rồi chạm lần lượt từng ô.
+- **Dải hiệu ứng:** trang phục có dải biểu tượng hiệu ứng ở góc dưới trái thì app bấm vào dải, chờ danh sách hiệu ứng hiện rồi chụp (một ảnh có tên, giá, hình và các dòng hiệu ứng), xong bấm lại để đóng. Trang phục không có hiệu ứng chỉ có nút trái tim "Thêm vào d.sách" ở đó: app **không bấm**, chụp luôn màn hình. Dải được nhận bằng điểm ảnh (các biểu tượng sáng cách đều trên nền tối) và bằng chữ dưới trái tim; trái tim nằm sát mép trái thì không bấm dù điểm ảnh giống dải.
+- **Không trùng, không sót:** mỗi ô được nhận bằng hình của nó (6×6 ô màu), không theo vị trí, nên lưới được kéo lên từng hàng một (giữ ngón trước khi nhả để lưới không trôi) và chỉ ô chưa chụp mới được chạm. Kéo mà lưới không nhúc nhích là hết danh sách.
+- **Tên ảnh:** `0005-hero-001-trang-phuc-01.png`, `…-02`… theo thứ tự trong lưới sau ô mặc định, trong thư mục tướng (tên tướng đọc ở góc trên phải của tab Tr.phục). Chạy tiếp sau khi tạm dừng thì tướng đang dở chụp lại từ đầu lưới, ghi đè đúng tên cũ.
+- **`trang-phuc.json`** ở thư mục lượt (đi kèm mọi ZIP): theo từng tướng, số thứ tự, tên trang phục, có dải hay không, các dòng hiệu ứng đọc được (dòng dài xuống hàng được nối lại) và tên ảnh. Chữ đọc bằng ML Kit nên có thể sai; ảnh là nguồn chính.
+- Kiểm thử: `SkinScreensTest` trên 5 ảnh của người dùng (đã che UID): tab, lưới ô vuông và ô đang chọn, cùng một trang phục khi lưới đã cuộn, dải hiệu ứng, danh sách hiệu ứng mở, chế độ thẻ lớn, chữ. `SkinReaderTest` chạy luồng trên game giả lập: bỏ ô mặc định, không bấm trái tim, lưới lẻ và dài 31 ô, lưới đang cuộn, đang ở Chi tiết/thẻ lớn, danh sách không mở, game rời tab. `SkinMacroTest` cho các bước của tác vụ.
 
 ## v0.13.67: lưu ZIP từng lần chạy của một lượt
 

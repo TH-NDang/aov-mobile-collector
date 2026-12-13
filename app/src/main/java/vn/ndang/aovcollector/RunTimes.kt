@@ -14,8 +14,9 @@ object RunTimes {
     const val ENTRY = "time:entry"
     const val TABLE = "time:ranking"
 
-    fun hero(batch: Boolean, fast: Boolean, detailOnly: Boolean, directSkills: Boolean) =
-        "time:${if (batch) "all" else "single"}:" + listOf(fast, detailOnly, directSkills).joinToString("") { if (it) "1" else "0" }
+    fun hero(batch: Boolean, fast: Boolean, detailOnly: Boolean, directSkills: Boolean, skins: Boolean = false) =
+        "time:${if (skins) "skins:" else ""}${if (batch) "all" else "single"}:" +
+            listOf(fast, detailOnly, directSkills).joinToString("") { if (it) "1" else "0" }
 
     fun get(prefs: SharedPreferences, key: String): Double? = prefs.getFloat(key, -1f).takeIf { it > 0 }?.toDouble()
 

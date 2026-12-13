@@ -1,0 +1,274 @@
+package vn.ndang.aovcollector
+
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SkinReaderTest {
+    /** One skin of the fake hero: its name, whether it has the strip of effect icons, and the lines of its effect list. */
+    private class Skin(
+        val name: String,
+        val strip: Boolean,
+        val effects: List<String> = if (strip) listOf("Hiệu ứng chiêu 1 - $name") else emptyList()
+    )
+
+    /**
+     * A hero page that answers taps and drags like the game: the grid shows two whole rows of two pictures, a drag up by
+     * one row pitch moves it one row, a flick down goes to the top. Callbacks run from a queue, as on the phone.
+     */
+    private class Game(
+        val skins: List<Skin>,
+        var tab: SkinScreens.Tab = SkinScreens.Tab.SKINS,
+        var cards: Boolean = false,
+        var offset: Int = 0
+    ) : SkinReader.Screen {
+        var chosen = 0
+        var panel = false
+        var heartTaps = 0
+        var stripTaps = 0
+        var defaultTaps = 0
+        var opensList = true
+        var leaveOn = -1
+        var falseStripOn = -1
+        val kept = ArrayList<String>()
+        val notes = ArrayList<String>()
+        val done = ArrayList<SkinReader.Skin>()
+        var hero: String? = null
+        var outcome: SkinReader.Outcome? = null
+        private val queue = ArrayDeque<() -> Unit>()
+
+        val rows get() = (skins.size + 1) / 2
+        val lastOffset get() = maxOf(0, rows - 2)
+
+        override val alive get() = outcome == null
+
+        fun run(reader: SkinReader) {
+            reader.start()
+            var steps = 0
+            while (queue.isNotEmpty()) {
+                queue.removeFirst()()
+                check(++steps < 100_000) { "runs on" }
+            }
+        }
+
+        private fun post(then: () -> Unit) {
+            queue.addLast(then)
+        }
+
+        private fun top(k: Int) = 334.0 / 1080 + k * SkinScreens.ROW_PITCH
+
+        private fun left(column: Int) = if (column == 0) 233.0 / 2400 else 402.0 / 2400
+
+        private fun signature(i: Int) = java.util.Random(i.toLong()).let { r -> IntArray(108) { r.nextInt(256) } }
+
+        private fun visible(): List<Pair<Int, SkinScreens.Cell>> {
+            if (tab != SkinScreens.Tab.SKINS || cards || panel) return emptyList()
+            val out = ArrayList<Pair<Int, SkinScreens.Cell>>()
+            for (k in 0..1) {
+                for (column in 0..1) {
+                    val i = (offset + k) * 2 + column
+                    if (i >= skins.size) continue
+                    val t = top(k)
+                    out +=
+                        i to
+                        SkinScreens.Cell(
+                            column,
+                            left(column),
+                            t,
+                            left(column) + 134.0 / 2400,
+                            t + 136.0 / 1080,
+                            signature(i),
+                            true,
+                            i == chosen
+                        )
+                }
+            }
+            return out
+        }
+
+        private fun word(text: String, x: Double, y: Double, w: Double = .06, h: Double = .03) = GameScreens.Word(
+            text,
+            x - w / 2,
+            y - h / 2,
+            x + w / 2,
+            y + h / 2
+        )
+
+        private fun strip() =
+            tab == SkinScreens.Tab.SKINS && !cards && !panel && chosen > 0 && (skins[chosen].strip || chosen == falseStripOn)
+
+        override fun look(text: SkinReader.Text, then: (SkinReader.Look?) -> Unit) {
+            val page = SkinScreens.Page(tab, visible().map { it.second }, strip(), panel)
+            val words = ArrayList<GameScreens.Word>()
+            if (text != SkinReader.Text.NONE) {
+                words += word("Tr.phục", .208, .246)
+                if (tab == SkinScreens.Tab.SKINS) {
+                    words += word(skins[chosen].name, .85, .25, .2)
+                    words += word("Violet", .85, .33, .1, .05)
+                    val withStrip = chosen > 0 && skins[chosen].strip
+                    words += word("Thêm vào d.sách", if (withStrip) .222 else .105, .93, .08)
+                    if (cards) words += word("Share", .10, .72)
+                    if (panel) skins[chosen].effects.forEachIndexed { n, line -> words += word(line, .18, .30 + n * .05, .18) }
+                }
+            }
+            val look = object : SkinReader.Look {
+                override val page = page
+                override val words = words
+
+                override fun done(keep: String?) {
+                    if (keep != null) kept += keep
+                }
+            }
+            post { then(look) }
+        }
+
+        override fun tap(x: Double, y: Double, then: (Boolean) -> Unit) {
+            fun near(px: Double, py: Double, r: Double = .02) = abs(x - px) < r && abs(y - py) < r
+            when {
+                tab == SkinScreens.Tab.DETAILS && near(SkinScreens.SKINS_TAB_X, SkinScreens.TAB_Y) -> tab = SkinScreens.Tab.SKINS
+                tab == SkinScreens.Tab.SKINS && near(SkinScreens.VIEW_SWITCH_X, SkinScreens.VIEW_SWITCH_Y) -> cards = !cards
+                tab == SkinScreens.Tab.SKINS && y > .86 && x < .30 -> when {
+                    panel -> panel = false
+                    strip() -> {
+                        stripTaps++
+                        if (chosen == leaveOn) {
+                            tab = SkinScreens.Tab.DETAILS
+                        } else if (opensList && skins[chosen].strip) {
+                            panel = true
+                        }
+                    }
+                    chosen == 0 -> defaultTaps++
+                    else -> heartTaps++
+                }
+                panel && near(SkinScreens.OUTSIDE_X, SkinScreens.OUTSIDE_Y, .05) -> panel = false
+                else -> visible().firstOrNull { (_, c) -> x in c.left..c.right && y in c.top..c.bottom }?.let { (i, _) ->
+                    if (i == 0) defaultTaps++
+                    chosen = i
+                }
+            }
+            post { then(true) }
+        }
+
+        override fun drag(x: Double, from: Double, to: Double, fling: Boolean, then: (Boolean) -> Unit) {
+            if (!panel && tab == SkinScreens.Tab.SKINS && !cards) {
+                if (to > from) {
+                    offset = if (fling) 0 else maxOf(0, offset - 1)
+                } else if (abs(from - to - SkinScreens.ROW_PITCH) < .01) {
+                    offset = minOf(lastOffset, offset + 1)
+                }
+            }
+            post { then(true) }
+        }
+
+        override fun later(ms: Long, then: () -> Unit) = post(then)
+
+        override fun note(text: String) {
+            notes += text
+        }
+
+        override fun hero(name: String) {
+            hero = name
+        }
+
+        override fun skin(skin: SkinReader.Skin) {
+            done += skin
+        }
+
+        fun reader() = SkinReader("hero-001", this) { outcome = it }
+    }
+
+    private fun skins(n: Int, strips: (Int) -> Boolean = { it % 3 != 0 }) = List(n) { i ->
+        if (i ==
+            0
+        ) {
+            Skin("Violet", false)
+        } else {
+            Skin("Trang phục $i", strips(i))
+        }
+    }
+
+    @Test fun takesEverySkinButTheDefaultOnce() {
+        val game = Game(skins(9))
+        game.run(game.reader())
+        val done = game.outcome as SkinReader.Outcome.Done
+        assertEquals((1..8).map { SkinReader.photo(it) }, game.kept)
+        assertEquals((1..8).map { "Trang phục $it" }, done.skins.map { it.name })
+        assertEquals((1..8).toList(), done.skins.map { it.number })
+        assertEquals("Violet", done.hero)
+        assertEquals(0, game.defaultTaps)
+        assertEquals(0, game.heartTaps)
+        assertFalse(game.panel)
+    }
+
+    @Test fun opensTheEffectListOnlyWhereTheStripIs() {
+        val game = Game(skins(9))
+        game.run(game.reader())
+        val done = (game.outcome as SkinReader.Outcome.Done).skins
+        assertEquals((1..8).map { it % 3 != 0 }, done.map { it.strip })
+        assertEquals(done.count { it.strip }, game.stripTaps)
+        for (skin in done) {
+            assertEquals(skin.name, if (skin.strip) listOf("Hiệu ứng chiêu 1 - ${skin.name}") else emptyList<String>(), skin.effects)
+        }
+    }
+
+    @Test fun oddCountAndLongGrids() {
+        for (n in listOf(1, 2, 3, 4, 5, 7, 12, 31)) {
+            val game = Game(skins(n))
+            game.run(game.reader())
+            val done = game.outcome as? SkinReader.Outcome.Done
+            assertNotNull("$n: ${game.outcome}", done)
+            assertEquals("$n", (1 until n).map { SkinReader.photo(it) }, game.kept)
+            assertEquals("$n", 0, game.heartTaps + game.defaultTaps)
+        }
+    }
+
+    @Test fun goesBackToTheTopWhenTheGridWasScrolled() {
+        val game = Game(skins(12), offset = 3)
+        game.run(game.reader())
+        assertEquals((1..11).map { SkinReader.photo(it) }, game.kept)
+        assertEquals(0, game.defaultTaps)
+    }
+
+    @Test fun opensTheSkinTabAndTheSmallSquares() {
+        val game = Game(skins(5), tab = SkinScreens.Tab.DETAILS, cards = true)
+        game.run(game.reader())
+        assertTrue(game.notes.any { it.contains("thẻ lớn") })
+        assertEquals((1..4).map { SkinReader.photo(it) }, game.kept)
+    }
+
+    @Test fun neverTapsTheHeartEvenWhenTheStripSeemsThere() {
+        val game = Game(skins(6) { false })
+        game.falseStripOn = 3
+        game.run(game.reader())
+        assertEquals(0, game.heartTaps)
+        assertEquals(0, game.stripTaps)
+        assertTrue(game.notes.any { it.contains("mép trái") })
+        assertEquals((1..5).map { SkinReader.photo(it) }, game.kept)
+    }
+
+    @Test fun keepsTheScreenWhenTheListDoesNotOpen() {
+        val game = Game(skins(4) { true })
+        game.opensList = false
+        game.run(game.reader())
+        val done = (game.outcome as SkinReader.Outcome.Done).skins
+        assertEquals(3, done.size)
+        assertTrue(done.all { it.strip && it.effects.isEmpty() })
+        assertTrue(game.notes.any { it.contains("không thấy danh sách") })
+    }
+
+    @Test fun stopsWhenTheGameLeavesTheTab() {
+        val game = Game(skins(6) { true })
+        game.leaveOn = 2
+        game.run(game.reader())
+        val failed = game.outcome as SkinReader.Outcome.Failed
+        assertTrue(failed.reason, failed.reason.contains("rời tab"))
+        assertEquals(listOf(SkinReader.photo(1), SkinReader.photo(2) + "-roi-trang"), game.kept)
+    }
+
+    @Test fun roughSeconds() {
+        assertTrue(SkinReader.seconds() in 20.0..60.0)
+    }
+}

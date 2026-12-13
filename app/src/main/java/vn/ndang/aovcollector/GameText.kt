@@ -66,6 +66,19 @@ object GameText {
     fun rankingHeader(screen: Bitmap) =
         rankingCrop(screen, RankScreens.LINK_LEFT, RankScreens.LINK_TOP, RankScreens.LINK_RIGHT, RankScreens.LINK_BOTTOM)
 
+    /**
+     * A hero's skin tab ([SkinScreens]): the screen at half size, and the bottom left again at 2x native size for the
+     * small "Thêm vào d.sách" caption under the heart, which tells a skin without effects. Lines only.
+     */
+    fun skinWords(screen: Bitmap): List<GameScreens.Word> {
+        val ordinary = words(screen)
+        if (screen.width <= screen.height) return ordinary
+        return ordinary + rankingCrop(screen, 0.0, .86, .40, 1.0, elements = false)
+    }
+
+    /** The open effect list of a skin, read at 2x native size, lines only ([SkinScreens.effects] joins wrapped ones). */
+    fun skinEffects(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .07, .28, .30, .86, elements = false)
+
     /** Read the small receipt quantity and caption together, only on a verified reward popup. */
     fun eventInviteReward(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .37, .30, .64, .62, scale = 3)
 
@@ -193,7 +206,8 @@ object GameText {
         top: Double,
         right: Double,
         bottom: Double,
-        scale: Int = 2
+        scale: Int = 2,
+        elements: Boolean = true
     ): List<GameScreens.Word> {
         if (screen.width <= screen.height) return emptyList()
         val x0 = (screen.width * left).toInt()
@@ -216,7 +230,7 @@ object GameText {
         return text.textBlocks.flatMap { it.lines }.flatMap { line ->
             buildList {
                 line.boundingBox?.let { add(located(line.text, it)) }
-                line.elements.forEach { word -> word.boundingBox?.let { add(located(word.text, it)) } }
+                if (elements) line.elements.forEach { word -> word.boundingBox?.let { add(located(word.text, it)) } }
             }
         }
     }

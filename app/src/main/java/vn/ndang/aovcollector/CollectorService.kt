@@ -673,7 +673,8 @@ class CollectorService : AccessibilityService() {
         m.json.optString("collectionMode") in LISTED,
         m.json.optBoolean("fast"),
         m.json.optBoolean("detailOnly"),
-        m.json.optBoolean("directSkills")
+        m.json.optBoolean("directSkills"),
+        m.json.optBoolean("skins")
     )
 
     private fun timingSummary(): String {
@@ -1693,6 +1694,7 @@ class CollectorService : AccessibilityService() {
         val choices =
             listOf(
                 "Lấy thông tin tướng" to "Theo tên, các ô đầu danh sách hoặc tướng đang mở",
+                "Trang phục tướng" to "Mỗi trang phục một ảnh, mở danh sách hiệu ứng nếu có · theo tên, ô đầu danh sách hoặc tướng đang mở",
                 "Thống kê tướng" to "Bảng xếp hạng tướng trong Cộng đồng",
                 "Chiến khu" to "Bảng xếp hạng người chơi của từng tướng",
                 "Cờ Liên Quân · Bách khoa" to "Chọn từng mục, tab, chi tiết; cuộn hết trang và lưu theo thư mục",
@@ -1765,12 +1767,13 @@ class CollectorService : AccessibilityService() {
             handler.post {
                 when (i) {
                     0 -> heroForm()
-                    1 -> rankingForm()
-                    2 -> boardForm()
-                    3 -> chessForm()
-                    4 -> proBuildsForm()
-                    5 -> EventInviteDialog(this@CollectorService) { raw -> selectMacro(raw) }.show()
-                    else -> selectMacro(saved[i - 6].raw)
+                    1 -> heroForm(skins = true)
+                    2 -> rankingForm()
+                    3 -> boardForm()
+                    4 -> chessForm()
+                    5 -> proBuildsForm()
+                    6 -> EventInviteDialog(this@CollectorService) { raw -> selectMacro(raw) }.show()
+                    else -> selectMacro(saved[i - TaskIcons.builtInModes.size].raw)
                 }
             }
         }
@@ -1814,12 +1817,27 @@ class CollectorService : AccessibilityService() {
 
     /**
      * "Lấy thông tin tướng": heroes by name, found on the All-heroes list ([HeroSearch]) among the names kept from
-     * earlier runs ([HeroIndex]) or typed; the first cards of the list; or the hero page open now.
+     * earlier runs ([HeroIndex]) or typed; the first cards of the list; or the hero page open now. With [skins],
+     * "Trang phục tướng": the same heroes, each skin photographed on the hero's "Tr.phục" tab ([SkinReader]).
      */
-    private fun heroForm() {
+    private fun heroForm(skins: Boolean = false) {
         val c = themed()
         val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
-        body.addView(Ui.text(c, "Lấy tổng quan, thuộc tính và chiêu của tướng.", 14f))
+
+        // Choices kept apart from "Lấy thông tin tướng", which has its own.
+        fun key(name: String) = if (skins) "skins." + name else name
+        body.addView(
+            Ui.text(
+                c,
+                if (skins) {
+                    "Chụp từng trang phục ở tab Tr.phục (chế độ ô vuông nhỏ): bỏ ô đầu là dáng mặc định; trang phục có dải hiệu ứng " +
+                        "ở góc dưới trái thì mở danh sách hiệu ứng rồi chụp; trang phục chỉ có trái tim thì chụp luôn, không bấm."
+                } else {
+                    "Lấy tổng quan, thuộc tính và chiêu của tướng."
+                },
+                14f
+            )
+        )
         val modes = listOf("Theo tên tướng", "Các ô đầu danh sách", "Tướng đang mở")
         val group = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
         val radios = modes.map { text ->
@@ -1852,7 +1870,7 @@ class CollectorService : AccessibilityService() {
         // The first cards of the list.
         val byCount = Ui.stack(c).also { body.addView(it) }
         byCount.addView(Ui.text(c, "Số ô tướng cần lấy (từ đầu danh sách Tất cả tướng)", 13f, Ui.muted, true))
-        val count = Ui.field(c, "1–${BuiltInMacros.ALL}", uiPrefs.getInt("count", 2).toString(), true).also { byCount.addView(it) }
+        val count = Ui.field(c, "1–${BuiltInMacros.ALL}", uiPrefs.getInt(key("count"), 2).toString(), true).also { byCount.addView(it) }
         val quick = LinearLayout(c)
         listOf(2 to "2 ô", 11 to "11 ô", BuiltInMacros.ALL to "Tất cả").forEach { (n, text) ->
             quick.addView(
@@ -1874,7 +1892,19 @@ class CollectorService : AccessibilityService() {
         )
         // The hero page open now.
         val open = Ui.stack(c).also { body.addView(it) }
-        open.addView(Ui.text(c, "Mở trang chi tiết tướng trước. Tên tướng (không bắt buộc)", 13f, Ui.muted, true))
+        open.addView(
+            Ui.text(
+                c,
+                if (skins) {
+                    "Mở trang tướng trước (Chi tiết hoặc Tr.phục). Tên tướng (không bắt buộc)"
+                } else {
+                    "Mở trang chi tiết tướng trước. Tên tướng (không bắt buộc)"
+                },
+                13f,
+                Ui.muted,
+                true
+            )
+        )
         val single = Ui.field(c, "Để trống để tự đọc tên").also { open.addView(it) }
         open.addView(
             Ui.text(c, "Tên được đọc từ ảnh. Nếu không rõ, app dùng thư mục đánh số; có thể đổi tên trong Ảnh đã lưu.", 12f, Ui.muted)
@@ -1887,11 +1917,16 @@ class CollectorService : AccessibilityService() {
             textSize = 14f
             isChecked = uiPrefs.getBoolean(key, false)
         }.also { body.addView(it) }
-        body.addView(Ui.section(c, "Tùy chọn chụp"))
+        val captureOptions = Ui.section(c, "Tùy chọn chụp").also { body.addView(it) }
         val fast = option("Chạy nhanh: chờ ngắn hơn sau mỗi lần chạm (nên thử 2 tướng trước)", "fast")
         val detailOnly = option("Chỉ chụp Chi tiết: bỏ ảnh Tóm tắt của nội tại và chiêu", "detailOnly")
         val directSkills =
             option("Chuyển thẳng giữa các chiêu: bấm sang chiêu kế tiếp khi bảng chiêu còn mở, chỉ đóng sau chiêu cuối", "directSkills")
+        // The skin step keeps its own pace; the skill options do not apply to it.
+        if (skins) {
+            listOf(captureOptions, fast, detailOnly, directSkills).forEach { it.visibility = View.GONE }
+            listOf(fast, detailOnly, directSkills).forEach { it.isChecked = false }
+        }
         body.addView(Ui.section(c, "Vào game"))
         val openGame =
             option(
@@ -1956,11 +1991,19 @@ class CollectorService : AccessibilityService() {
                 return
             }
             val heroes = if (asked >= BuiltInMacros.ALL) total ?: 130 else asked
-            val photos = heroes * (if (detailOnly.isChecked) 6 else 10)
+            val photos = heroes * (
+                if (skins) {
+                    SkinReader.TYPICAL
+                } else if (detailOnly.isChecked) {
+                    6
+                } else {
+                    10
+                }
+                )
             val need = photos * shot
             val free = filesDir.usableSpace
             // Times of earlier runs that went through without a pause, else the steps' own; the way in about a minute.
-            val kept = RunTimes.get(uiPrefs, RunTimes.hero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked))
+            val kept = RunTimes.get(uiPrefs, RunTimes.hero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, skins))
             val entry = if (batch && openGame.isChecked) RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0 else 0.0
             // Finding a hero by name reads the cards' names: a few seconds more than tapping a card.
             val each =
@@ -1969,7 +2012,8 @@ class CollectorService : AccessibilityService() {
                         batch,
                         fast.isChecked,
                         detailOnly.isChecked,
-                        directSkills.isChecked
+                        directSkills.isChecked,
+                        skins
                     ) + if (m == 0) 1.5 else 0.0
                     )
             val who = when {
@@ -2068,7 +2112,7 @@ class CollectorService : AccessibilityService() {
             follow()
             updateEstimate()
         }
-        radios[uiPrefs.getInt("heroMode", 0).coerceIn(0, 2)].isChecked = true
+        radios[uiPrefs.getInt(key("heroMode"), 0).coerceIn(0, 2)].isChecked = true
         group.setOnCheckedChangeListener { _, _ -> show() }
         val watch = object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
@@ -2097,20 +2141,21 @@ class CollectorService : AccessibilityService() {
             }
         }
         body.addView(Ui.text(c, "Chọn tác vụ sẽ tạo lượt mới. Ảnh đã chụp vẫn giữ lại.", 12f, Ui.muted))
-        val dialog = AlertDialog.Builder(c).setTitle("Lấy thông tin tướng").setView(ScrollView(c).apply { addView(body) })
+        val dialog = AlertDialog.Builder(c).setTitle(if (skins) "Trang phục tướng" else "Lấy thông tin tướng")
+            .setView(ScrollView(c).apply { addView(body) })
             .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
         display(dialog)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             try {
                 val m = mode()
                 val list = m < 2
-                uiPrefs.edit().putInt(
-                    "heroMode",
-                    m
-                ).putBoolean(
-                    "fast",
-                    fast.isChecked
-                ).putBoolean("detailOnly", detailOnly.isChecked).putBoolean("directSkills", directSkills.isChecked).apply()
+                uiPrefs.edit().putInt(key("heroMode"), m).apply()
+                if (!skins) {
+                    uiPrefs.edit().putBoolean(
+                        "fast",
+                        fast.isChecked
+                    ).putBoolean("detailOnly", detailOnly.isChecked).putBoolean("directSkills", directSkills.isChecked).apply()
+                }
                 if (list) {
                     uiPrefs.edit().putBoolean(
                         "openGame",
@@ -2134,7 +2179,8 @@ class CollectorService : AccessibilityService() {
                             directSkills.isChecked,
                             entering,
                             checking,
-                            traceEntry.isChecked
+                            traceEntry.isChecked,
+                            skins
                         )
                     }
                     1 -> {
@@ -2146,10 +2192,10 @@ class CollectorService : AccessibilityService() {
                                 "Nhập số từ 1 đến ${BuiltInMacros.ALL}; ${BuiltInMacros.ALL} là lấy hết danh sách"
                             return@setOnClickListener
                         }
-                        uiPrefs.edit().putInt("count", n).apply()
+                        uiPrefs.edit().putInt(key("count"), n).apply()
                         BuiltInMacros.create(
                             "Danh sách tướng", n, true, fast.isChecked, detailOnly.isChecked,
-                            directSkills.isChecked, entering, checking, traceEntry.isChecked
+                            directSkills.isChecked, entering, checking, traceEntry.isChecked, skins
                         )
                     }
                     else -> BuiltInMacros.create(
@@ -2158,7 +2204,8 @@ class CollectorService : AccessibilityService() {
                         false,
                         fast.isChecked,
                         detailOnly.isChecked,
-                        directSkills.isChecked
+                        directSkills.isChecked,
+                        skins = skins
                     )
                 }
                 if (selectMacro(raw)) dialog.dismiss()
@@ -4589,7 +4636,8 @@ class CollectorService : AccessibilityService() {
                         directSkills = m.json.optBoolean("directSkills"),
                         openGame = m.json.optBoolean("openGame"),
                         checkAccount = m.json.optBoolean("checkAccount"),
-                        traceEntry = m.json.optBoolean("traceEntry", true)
+                        traceEntry = m.json.optBoolean("traceEntry", true),
+                        skins = m.json.optBoolean("skins")
                     )
                 )
             } else if (mode ==
@@ -4619,7 +4667,8 @@ class CollectorService : AccessibilityService() {
                         m.json.optBoolean(
                             "directSkills"
                         ),
-                        m.json.optBoolean("openGame"), m.json.optBoolean("checkAccount"), m.json.optBoolean("traceEntry", true)
+                        m.json.optBoolean("openGame"), m.json.optBoolean("checkAccount"), m.json.optBoolean("traceEntry", true),
+                        skins = m.json.optBoolean("skins")
                     )
                 )
             }
@@ -4799,7 +4848,7 @@ class CollectorService : AccessibilityService() {
                     record.put(
                         "collectionMode",
                         m.json.optString("collectionMode", "custom")
-                    ).put("heroName", m.json.optString("heroName", "")).put(
+                    ).put("heroName", m.json.optString("heroName", "")).put("skins", m.json.optBoolean("skins")).put(
                         "state",
                         if (stopped) {
                             "stopped"
@@ -4928,6 +4977,8 @@ class CollectorService : AccessibilityService() {
                     GameEntry.LIMIT_MS +
                         30000
                 "skills" -> 300000L
+                // About seven seconds a skin; heroes with thirty skins and more.
+                "skins" -> 900_000L
                 "ranking" -> 2_700_000L
                 "board" -> 43_200_000L
                 "chess" -> 43_200_000L
@@ -4951,7 +5002,7 @@ class CollectorService : AccessibilityService() {
             handler.postDelayed({ checkTimeout() }, limit)
             // Its callbacks see the step finished and stop; a tap already sent still lands.
             if (type in
-                setOf("enter", "skills", "ranking", "board", "chess", "pro-builds", "event-invite", "find")
+                setOf("enter", "skills", "skins", "ranking", "board", "chess", "pro-builds", "event-invite", "find")
             ) {
                 cancelStep =
                     {
@@ -5085,12 +5136,22 @@ class CollectorService : AccessibilityService() {
                         is SkillReader.Outcome.Failed -> done(false, outcome.reason)
                     }
                 }
+                "skins" -> skins(s, { !finished && token == generation }) { outcome ->
+                    if (finished || token != generation) return@skins
+                    when (outcome) {
+                        is SkinReader.Outcome.Done -> {
+                            note("Trang phục ${outcome.hero ?: s.getString("prefix")}: ${outcome.summary}")
+                            done(true)
+                        }
+                        is SkinReader.Outcome.Failed -> done(false, outcome.reason)
+                    }
+                }
                 "pick" -> {
                     val card = s.getInt("index")
                     pick(card, "%04d".format(index + 1), { !finished && token == generation }) { outcome ->
                         if (finished || token != generation) return@pick
                         when (outcome) {
-                            is ListNavigator.Outcome.Tapped -> heroSettled({ !finished && token == generation }) { done(true) }
+                            is ListNavigator.Outcome.Tapped -> opened({ !finished && token == generation }) { done(true) }
                             is ListNavigator.Outcome.End -> listEnded(card)
                             is ListNavigator.Outcome.Missing -> done(false, "Không chạm được ô tướng ${card + 1}")
                             is ListNavigator.Outcome.Failed -> done(false, outcome.reason)
@@ -5101,7 +5162,7 @@ class CollectorService : AccessibilityService() {
                 "find" -> find(s, { !finished && token == generation }) { outcome ->
                     if (finished || token != generation) return@find
                     when (outcome) {
-                        is ListNavigator.Outcome.Tapped -> heroSettled({ !finished && token == generation }) { done(true) }
+                        is ListNavigator.Outcome.Tapped -> opened({ !finished && token == generation }) { done(true) }
                         is ListNavigator.Outcome.Failed -> done(false, outcome.reason)
                         else -> {
                             // A pass down the list says itself which hero it did not find.
@@ -5493,6 +5554,13 @@ class CollectorService : AccessibilityService() {
     /** Runs a [ListNavigator] for card [card] against the real screen; its state survives in list.json. */
 
     /**
+     * A hero just tapped on the list: for its pages, [heroSettled]; for its skins nothing, as the skin step looks for
+     * the page itself and the skill row it would wait for is not on the "Tr.phục" tab.
+     */
+    private fun opened(alive: () -> Boolean, then: () -> Unit) =
+        if (macro?.json?.optBoolean("skins") == true) then() else heroSettled(alive, then = then)
+
+    /**
      * A hero just opened from the list: waits until its page has stopped changing, its skill row read the same on two
      * looks, before the fixed steps (overview, attributes, skills) tap and photograph it. A new hero's art loading, or
      * a phone busy with animations, can hold the page back for seconds; taps sent before it is ready are lost and
@@ -5820,6 +5888,120 @@ class CollectorService : AccessibilityService() {
             known,
             finish
         ).start()
+    }
+
+    /** The hero name read on a skin tab, by run and block (run/hero-001), for its folder ([photoDirectory]). */
+    private val skinHeroNames = HashMap<String, String>()
+
+    /**
+     * Runs a [SkinReader] on the hero page in front: one photo per skin, as 0012-hero-001-trang-phuc-03, and what was
+     * read of each (name, effect lines) in the run's trang-phuc.json under the block, for the photos' review later.
+     */
+    private fun skins(s: JSONObject, alive: () -> Boolean, finish: (SkinReader.Outcome) -> Unit) {
+        val dryRun = teaching
+        val adapterRun = runId
+        val stamp = "%04d".format(index + 1)
+        val prefix = s.getString("prefix")
+        val record = if (dryRun) null else StepProgress(File(filesDir, "captures/$adapterRun/trang-phuc.json"))
+        val done = org.json.JSONArray()
+        var heroName: String? = null
+
+        fun write() {
+            val data = JSONObject().put("step", stamp).put("hero", heroName ?: JSONObject.NULL).put("skins", done)
+            io.execute { record?.write(prefix, data) }
+        }
+        val screen = object : SkinReader.Screen {
+            override val alive get() = alive()
+
+            override fun look(text: SkinReader.Text, then: (SkinReader.Look?) -> Unit) {
+                if (filesDir.usableSpace < 30L * 1024 * 1024) {
+                    note("Không đủ dung lượng trống để chụp")
+                    return then(null)
+                }
+                grab(fast = text == SkinReader.Text.NONE) { b ->
+                    if (b == null) return@grab then(null)
+                    try {
+                        io.execute {
+                            val read = try {
+                                val page = SkinScreens.read(b.width, b.height) { y, line ->
+                                    b.getPixels(line, 0, b.width, 0, y, b.width, 1)
+                                }
+                                val words = if (text == SkinReader.Text.PAGE) GameText.skinWords(b) else emptyList()
+                                val effects = if (text == SkinReader.Text.LIST && page.panel) GameText.skinEffects(b) else emptyList()
+                                Triple(page, words, effects)
+                            } catch (e: Throwable) {
+                                CrashLog.record(this@CollectorService, "Không đọc được màn trang phục", e)
+                                null
+                            }
+                            handler.post {
+                                if (read == null) {
+                                    b.recycle()
+                                    then(null)
+                                } else {
+                                    then(object : SkinReader.Look {
+                                        override val page = read.first
+                                        override val words = read.second
+                                        override val effects = read.third
+                                        private var consumed = false
+
+                                        override fun done(keep: String?) {
+                                            if (consumed) return
+                                            consumed = true
+                                            if (keep !=
+                                                null
+                                            ) {
+                                                readerStore(b, adapterRun, dryRun, alive, "$stamp-$prefix-$keep") {}
+                                            } else {
+                                                b.recycle()
+                                            }
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        b.recycle()
+                        then(null)
+                    }
+                }
+            }
+
+            override fun tap(x: Double, y: Double, then: (Boolean) -> Unit) {
+                touchGame(tapAt(x, y), true, then)
+            }
+
+            override fun drag(x: Double, from: Double, to: Double, fling: Boolean, then: (Boolean) -> Unit) {
+                // A slow drag that rests before lifting moves the box by the drag and no more.
+                touchGame(this@CollectorService.drag(x, from, to, if (fling) 160 else 600, if (fling) 0 else 350), false, then)
+            }
+
+            override fun later(ms: Long, then: () -> Unit) {
+                handler.postDelayed(then, ms)
+            }
+
+            override fun note(text: String) {
+                if (alive()) this@CollectorService.note(text)
+            }
+
+            override fun hero(name: String) {
+                if (!alive()) return
+                heroName = name
+                skinHeroNames["$adapterRun/$prefix"] = name
+            }
+
+            override fun skin(skin: SkinReader.Skin) {
+                if (!alive()) return
+                done.put(
+                    JSONObject().put("number", skin.number).put("name", skin.name).put("strip", skin.strip)
+                        .put("effects", org.json.JSONArray(skin.effects)).put(
+                            "photo",
+                            skin.photo?.let { "$stamp-$prefix-$it" } ?: JSONObject.NULL
+                        )
+                )
+                write()
+            }
+        }
+        SkinReader(prefix, screen, finish).start()
     }
 
     /**
@@ -6688,7 +6870,8 @@ class CollectorService : AccessibilityService() {
         }
         val existing = mapping.optString(key)
         if (existing.matches(Regex("[a-z0-9_-]{1,100}")) && File(base, existing).isDirectory) return File(base, existing)
-        val ocr = if (name.endsWith("-overview")) HeroNames.read(bitmap) else null
+        // A skin run reads the name on the skin tab before its first photo.
+        val ocr = if (name.endsWith("-overview")) HeroNames.read(bitmap) else skinHeroNames["$folder/$key"]
         val manual = when (m.json.optString("collectionMode")) {
             "single" -> m.json.optString("heroName", "").trim().takeUnless { it.isBlank() || it == "Chưa đặt tên" }
             // The name read on the "Chiến khu" card.
