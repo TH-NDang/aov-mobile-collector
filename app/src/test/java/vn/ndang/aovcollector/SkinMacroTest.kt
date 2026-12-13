@@ -28,7 +28,10 @@ class SkinMacroTest {
 
     @Test fun byNameAndSingleHero() {
         val named = BuiltInMacros.named(listOf("Violet", "Marja"), skins = true, detailOnly = true)
-        assertEquals(listOf("wait", "find", "wait", "skins", "tap", "wait", "wait", "find", "wait", "skins", "tap", "wait", "wait"), types(named))
+        assertEquals(
+            listOf("wait", "find", "wait", "skins", "tap", "wait", "wait", "find", "wait", "skins", "tap", "wait", "wait"),
+            types(named)
+        )
         // A hero not found goes on to the next block.
         assertEquals(7, JSONObject(named).getJSONArray("steps").getJSONObject(1).getInt("skipTo"))
         assertFalse(JSONObject(named).getBoolean("detailOnly"))
