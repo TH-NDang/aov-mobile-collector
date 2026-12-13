@@ -14,19 +14,23 @@ class SkinMacroTest {
 
     @Test fun listRunTakesOnlyTheSkinsOfEachHero() {
         val raw = BuiltInMacros.create("Danh sách tướng", 2, batch = true, openGame = true, skins = true)
-        assertEquals(listOf("enter", "wait", "pick", "wait", "skins", "tap", "wait", "pick", "wait", "skins", "tap", "wait"), types(raw))
+        // Back to the list: the tap's own settle, then the wait for the list.
+        assertEquals(
+            listOf("enter", "wait", "pick", "wait", "skins", "tap", "wait", "wait", "pick", "wait", "skins", "tap", "wait", "wait"),
+            types(raw)
+        )
         val m = Macro(raw)
         assertTrue(m.json.getBoolean("skins"))
         assertTrue(m.photosVary)
         assertEquals(2 * SkinReader.TYPICAL, m.photoTotal)
-        assertEquals("hero-002", m.steps.getJSONObject(9).getString("prefix"))
+        assertEquals("hero-002", m.steps.getJSONObject(10).getString("prefix"))
     }
 
     @Test fun byNameAndSingleHero() {
         val named = BuiltInMacros.named(listOf("Violet", "Marja"), skins = true, detailOnly = true)
-        assertEquals(listOf("wait", "find", "wait", "skins", "tap", "wait", "find", "wait", "skins", "tap", "wait"), types(named))
+        assertEquals(listOf("wait", "find", "wait", "skins", "tap", "wait", "wait", "find", "wait", "skins", "tap", "wait", "wait"), types(named))
         // A hero not found goes on to the next block.
-        assertEquals(6, JSONObject(named).getJSONArray("steps").getJSONObject(1).getInt("skipTo"))
+        assertEquals(7, JSONObject(named).getJSONArray("steps").getJSONObject(1).getInt("skipTo"))
         assertFalse(JSONObject(named).getBoolean("detailOnly"))
         Macro(named)
         val single = BuiltInMacros.create("Violet", skins = true)
