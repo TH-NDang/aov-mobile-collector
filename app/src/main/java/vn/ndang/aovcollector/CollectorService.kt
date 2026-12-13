@@ -5927,7 +5927,8 @@ class CollectorService : AccessibilityService() {
                                 // A page gone but the back arrow: a skin animation playing full screen.
                                 val page = SkinScreens.read(b.width, b.height, rows) { HeroGrid.hasBackArrow(b.width, b.height, rows) }
                                 val words = if (text == SkinReader.Text.PAGE) GameText.skinWords(b) else emptyList()
-                                val effects = if (text == SkinReader.Text.LIST && page.panel) GameText.skinEffects(b) else emptyList()
+                                // Read even when the list's edges do not show: its lines then tell it (SkinScreens.listed).
+                                val effects = if (text == SkinReader.Text.LIST) GameText.skinEffects(b) else emptyList()
                                 Triple(page, words, effects)
                             } catch (e: Throwable) {
                                 CrashLog.record(this@CollectorService, "Không đọc được màn trang phục", e)

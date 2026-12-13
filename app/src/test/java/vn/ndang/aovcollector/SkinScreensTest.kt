@@ -21,8 +21,9 @@ class SkinScreensTest {
      * without effects (the heart where the strip would be), [cards] the large-card view; [video] a skin's animation
      * playing full screen once chosen, [strip3] Huyết Mẫu Tà Linh, whose three icons sit in the middle of the strip
      * (both sent later the same day at 2400x1080, UID blanked; the round "AOV" on them is this app's own floating
-     * button, not in its screenshots). JPEG decoded by the JDK's
-     * ImageIO, reached by reflection as in [GameEntryTest].
+     * button, not in its screenshots). From the user's run of 13/12/2026 (aov-skin-v1, UID blanked): [tall] Tel'Annas
+     * Thứ nguyên vệ thần with its nine-line list over the tabs, [pick1] and [pick2] Marja's grid with the first and then
+     * the second skin chosen. JPEG decoded by the JDK's ImageIO, reached by reflection as in [GameEntryTest].
      */
     private fun shot(name: String): Shot {
         System.setProperty("java.awt.headless", "true")
@@ -52,6 +53,30 @@ class SkinScreensTest {
     private val cards by lazy { shot("cards").page() }
     private val video by lazy { shot("video").page() }
     private val strip3 by lazy { shot("strip3").page() }
+    private val tall by lazy { shot("tall-list").page() }
+    private val pick1 by lazy { shot("pick-1").page() }
+    private val pick2 by lazy { shot("pick-2").page() }
+
+    @Test fun aListLongEnoughToCoverTheTabsIsStillTheList() {
+        // Its longest line reaches the right margin; the band and rim at its bottom tell it.
+        assertTrue(tall.panel)
+        assertNull(tall.tab)
+        assertTrue(tall.strip)
+        assertTrue(tall.cells.isEmpty())
+        assertFalse(tall.video)
+    }
+
+    @Test fun aChosenPictureKeepsItsRowAndItsBlocks() {
+        assertEquals(listOf(false, true, false, false), pick1.cells.map { it.chosen })
+        assertEquals(listOf(false, false, true, false), pick2.cells.map { it.chosen })
+        // The framed picture takes the top of the other picture of its row: its frame would pull its own outline off.
+        assertEquals(pick1.cells[0].top, pick1.cells[1].top, 1e-9)
+        assertEquals(pick2.cells[3].top, pick2.cells[2].top, 1e-9)
+        // Each skin is the same picture framed and not; the four are four skins.
+        pick1.cells.zip(pick2.cells).forEach { (a, b) -> assertTrue(a.same(b)) }
+        for (i in 0..3) for (j in 0..3) if (i != j) assertFalse("$i $j", pick1.cells[i].same(pick2.cells[j]))
+        listOf(pick1, pick2).forEach { assertFalse(it.panel) }
+    }
 
     @Test fun theSkinTabIsToldByItsGoldLine() {
         listOf(default, effects, open, plain, cards).forEach { assertEquals(SkinScreens.Tab.SKINS, it.tab) }

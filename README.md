@@ -1,4 +1,15 @@
-# AOV Mobile Collector — v0.13.70
+# AOV Mobile Collector — v0.13.71
+
+## v0.13.71: Trang phục tướng tìm lại ô khi lưới tự trôi, bỏ qua Flowborn
+
+Lượt chạy aov-skin-v1 của người dùng (10 tướng): Natalya 6–8, Violet 21 và Tel'Annas 7 chụp lại trang phục đã chụp. Lưới tự trôi sau một lần chạm hay sau khi đóng danh sách hiệu ứng (Natalya: về hẳn đầu lưới), app vẫn chạm theo chỗ đọc từ trước nên trúng ô khác, và 3 trang phục thật bị bỏ sót.
+
+- **Chạm đúng ô:** app chụp lại lưới ngay trước mỗi lần chạm và tìm ô cần chạm trên ảnh mới đó. Chạm xong, ô có khung chọn phải đúng là ô định chạm. Khung nằm ở ô khác (lưới vừa trôi) thì app tìm lại ô đó trên lưới, kéo tới nếu cần, tối đa 3 lần rồi bỏ qua ô đó kèm ghi chú. Không thấy khung nào nhưng tên trang phục đã đổi (lưới trôi mất ô vừa chọn) thì vẫn chụp.
+- **Kéo quá:** một lần kéo mà không còn ô nào của màn trước (đi quá cả một hàng) thì app kéo ngược lại một hàng, để hàng bị lướt qua vẫn được chụp.
+- **Nhận ô ổn định hơn:** ô đang chọn có khung kem làm lệch mép của nó vài điểm ảnh, nên cùng một trang phục lúc chọn và lúc không chọn đọc ra khác nhau (độ lệch tới 10, ngưỡng là 14). Giờ ô có khung lấy mép trên của ô cùng hàng, độ lệch còn 1–3. Khi danh sách hiệu ứng đang mở, app không đọc lưới (chữ của danh sách từng bị đọc thành ô).
+- **Danh sách hiệu ứng:** dòng chữ dài chạm lề phải của danh sách (Tel'Annas Thứ nguyên vệ thần) làm app không nhận ra danh sách, bấm dải lần nữa và đóng nó lại (Violet 1, Krixi 6, Arthur 3, Tel'Annas 3 không có danh sách trong ảnh). Giờ app nhận danh sách bằng lề trái cùng với dải xanh tím phẳng và viền sáng ở đáy (y 905), không cần lề phải. Nếu vẫn không nhận ra thì app đọc chữ: từ 2 dòng bắt đầu ngay sau biểu tượng là danh sách. Danh sách dài che cả tab Tr.phục cũng không còn bị coi là "rời tab".
+- **Flowborn:** Flowborn có tủ đồ riêng nên app bỏ qua trang phục của nó, ở mọi dạng (thấy chữ "Flowborn" trên trang là ghi chú rồi sang tướng sau, không dừng lượt chạy).
+- Kiểm thử: ảnh mới (đã che UID) `skin-tall-list.jpg` (danh sách 9 dòng che tab), `skin-pick-1.jpg`, `skin-pick-2.jpg` (Marja, chọn ô 1 rồi ô 2); lưới giả trôi về đầu, trôi xuống một hàng, kéo quá hai hàng, danh sách che tab, Flowborn.
 
 ## v0.13.70: Trang phục tướng nhận dải hiệu ứng ở mọi vị trí, nhận hoạt cảnh đúng cách
 

@@ -18,15 +18,23 @@ import kotlin.math.abs
  * the box is dragged up one row at a time and every whole picture not yet done is taken. A drag that moves nothing
  * ends the grid. A try of the step after a pause starts again from the top of the grid, and the same numbers are
  * written again. All screen access goes through [Screen], so unit tests run this exact logic on scripted screens.
+ *
+ * The game moves the box on its own at times (user's run of 13/12/2026: a drag that went a little too far, then
+ * after a touch the box slid back down, and the next touches at the old places chose a skin already done). So every
+ * picture is found on a fresh screenshot just before it is touched, and after the touch the framed picture must be
+ * the one meant: another one framed means the box moved, and the picture is looked for again.
+ *
+ * Flowborn keeps its skins in a wardrobe of its own (user, 13/12/2026): its page is left alone, every form.
  */
 class SkinReader(private val prefix: String, private val screen: Screen, private val finish: (Outcome) -> Unit) {
     /** One skin done: its number in the grid after the default, its name and effect lines as read, its photo. */
     class Skin(val number: Int, val name: String, val effects: List<String>, val strip: Boolean, val photo: String?)
 
     sealed class Outcome {
-        class Done(val skins: List<Skin>, val hero: String?) : Outcome() {
+        /** [skipped]: why the hero's skins were left alone, when they were. */
+        class Done(val skins: List<Skin>, val hero: String?, val skipped: String? = null) : Outcome() {
             val summary: String
-                get() = "${skins.size} trang phục, ${skins.count { it.strip }} có dải hiệu ứng"
+                get() = skipped ?: "${skins.size} trang phục, ${skins.count { it.strip }} có dải hiệu ứng"
         }
 
         class Failed(val reason: String) : Outcome()
@@ -102,9 +110,12 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         const val GRID_LOOKS = 4
         const val GRID_RETRY_MS = 450L
 
-        /** Bounds that keep a grid that never seems to end from running on. */
+        /** Bounds that keep a grid that never seems to end from running on; the box sliding back costs drags too. */
         const val MAX_SKINS = 90
-        const val MAX_DRAGS = 50
+        const val MAX_DRAGS = 120
+
+        /** Times one skin's picture is looked for again after the box moved under a touch, before it is passed by. */
+        const val MAX_REFINDS = 3
 
         /** Where a picture counts as not moved after a drag. */
         private const val STILL = .015
@@ -133,6 +144,15 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private var lastName = ""
     private var over = false
 
+    /** The grid as last seen standing still, to tell at one look whether it moved since. */
+    private var lastCells: List<SkinScreens.Cell>? = null
+
+    /** Looks for the skin being done again, after the box moved under a touch. */
+    private var refinds = 0
+
+    /** A drag went past a whole row and the box was dragged back once; set again after a drag that kept a row. */
+    private var backed = false
+
     /** Touches on a full-screen animation since the last skin was done (or the page opened). */
     private var videoTaps = 0
 
@@ -154,10 +174,10 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         finish(Outcome.Failed(reason))
     }
 
-    private fun end() {
+    private fun end(skipped: String? = null) {
         if (over) return
         over = true
-        finish(Outcome.Done(skins.toList(), hero))
+        finish(Outcome.Done(skins.toList(), hero, skipped))
     }
 
     private fun wait(ms: Long, then: () -> Unit) = screen.later(ms) { if (screen.alive && !over) then() }
@@ -198,6 +218,12 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             val page = look.page
             val words = look.words
             look.done(null)
+            SkinScreens.ownWardrobe(words)?.let { name ->
+                hero = name
+                screen.hero(name)
+                screen.note("$name có tủ đồ riêng; bỏ qua trang phục của tướng này")
+                return@look end("$name có tủ đồ riêng, bỏ qua")
+            }
             val tabWord = SkinScreens.skinsTab(words)
             when {
                 SkinScreens.video(page, words) -> dismiss("Trang tướng") { open(looks, tabs, views) }
@@ -252,8 +278,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     }
 
     /**
-     * The whole pictures on screen once two looks agree (a drag just made, pictures loading), then the ones not done
-     * yet in grid order. None new after a drag that moved nothing: the grid is done.
+     * The whole pictures on screen once two looks agree (a drag just made, pictures loading; one look when they stand
+     * where [last] had them), then the first one not done yet, in grid order. None new after a drag that moved
+     * nothing: the grid is done. [before]: the grid before the drag just made, null after a skin.
      */
     private fun scan(before: List<SkinScreens.Cell>?, looks: Int, last: List<SkinScreens.Cell>?) {
         screen.look(Text.NONE) { look ->
@@ -273,8 +300,8 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                 }
             }
             if (SkinScreens.video(page, emptyList())) return@look dismiss("Lưới trang phục") { scan(before, looks, null) }
-            if (page.tab != SkinScreens.Tab.SKINS) return@look fail("Không còn ở tab Tr.phục của tướng")
             if (page.panel) return@look close(0) { scan(before, looks, null) }
+            if (page.tab != SkinScreens.Tab.SKINS) return@look fail("Không còn ở tab Tr.phục của tướng")
             val cells = page.cells
             if (cells.isEmpty()) {
                 return@look if (looks < GRID_LOOKS) {
@@ -286,10 +313,19 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             val settled = last != null && same(last, cells) && cells.all { it.loaded }
             if (!settled && looks < GRID_LOOKS) return@look wait(GRID_RETRY_MS) { scan(before, looks + 1, cells) }
             if (!settled) screen.note("Lưới trang phục chưa đứng yên sau $GRID_LOOKS lần nhìn; vẫn đi tiếp")
+            lastCells = cells
             val moved = before == null || moved(before, cells)
             val fresh = cells.filter { c -> seen.none { it.same(c) } }
+            // A drag that left no picture of the screen before it went past a whole row, which then was never whole.
+            val jumped = before != null && before.isNotEmpty() && moved && cells.none { c -> before.any { it.same(c) } }
+            if (jumped && !backed && seen.isNotEmpty()) {
+                backed = true
+                screen.note("Lưới trang phục trôi quá một hàng; kéo lại xuống một hàng")
+                return@look drag(cells, back = true)
+            }
+            if (before != null && !jumped) backed = false
             when {
-                fresh.isNotEmpty() -> visit(fresh, 0, cells)
+                fresh.isNotEmpty() -> visit(fresh.first())
                 !moved -> end()
                 else -> drag(cells)
             }
@@ -305,28 +341,31 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         return shifts.isEmpty() || shifts.any { it > STILL }
     }
 
-    private fun drag(cells: List<SkinScreens.Cell>) {
+    /** The box one row up for the next pictures, or with [back] one row down again. */
+    private fun drag(cells: List<SkinScreens.Cell>, back: Boolean = false) {
         if (++drags > MAX_DRAGS) {
             screen.note("Đã kéo lưới trang phục $MAX_DRAGS lần; dừng tướng này ở ${skins.size} trang phục")
             return end()
         }
         val from = SkinScreens.DRAG_FROM
-        screen.drag(SkinScreens.DRAG_X, from, from - SkinScreens.ROW_PITCH, false) { ok ->
+        val (start, stop) = if (back) (from - SkinScreens.ROW_PITCH) to from else from to (from - SkinScreens.ROW_PITCH)
+        screen.drag(SkinScreens.DRAG_X, start, stop, false) { ok ->
             if (!screen.alive || over) return@drag
             if (!ok) return@drag fail("Android không nhận cú kéo lưới trang phục")
-            wait(DRAG_WAIT_MS) { scan(cells, 0, null) }
+            wait(DRAG_WAIT_MS) { scan(if (back) null else cells, 0, null) }
         }
     }
 
-    /** Pictures [list] from [i] on, then a drag up one row for the next. */
-    private fun visit(list: List<SkinScreens.Cell>, i: Int, cells: List<SkinScreens.Cell>) {
-        if (i >= list.size) return drag(cells)
-        val cell = list[i]
+    /** The next pictures: from a fresh look of the grid, which may have moved since the last one. */
+    private fun next() = scan(null, 0, lastCells)
+
+    /** The picture [cell], found on the screenshot just taken, is touched; the first one of the grid is the default. */
+    private fun visit(cell: SkinScreens.Cell) {
         val number = seen.size
         seen += cell
         if (number == 0) {
             screen.note("Trang phục: bỏ qua ô đầu (dáng mặc định của tướng)")
-            return visit(list, i + 1, cells)
+            return next()
         }
         if (number > MAX_SKINS) {
             screen.note("Đã qua $MAX_SKINS ô trang phục; dừng tướng này")
@@ -335,16 +374,34 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         videoTaps = 0
         cellAgain = false
         stripAgain = false
-        tap(cell.x, cell.y, "ô trang phục $number") {
-            wait(SKIN_WAIT_MS) { skin(list, i, cells, cell, number, 0) }
-        }
+        touch(cell, number)
+    }
+
+    private fun touch(cell: SkinScreens.Cell, number: Int) = tap(cell.x, cell.y, "ô trang phục $number") {
+        wait(SKIN_WAIT_MS) { skin(cell, number, 0) }
     }
 
     /**
-     * The skin chosen: its picture framed and a name read that is not the last skin's. Then either the strip is tapped
-     * for the effect list, or the screen is kept as it is.
+     * The touch on skin [number] chose another picture, or none could be seen framed: the box moved. The skin is
+     * looked for again from a fresh look of the grid, a few times, then passed by with a note.
      */
-    private fun skin(list: List<SkinScreens.Cell>, i: Int, cells: List<SkinScreens.Cell>, cell: SkinScreens.Cell, number: Int, looks: Int) {
+    private fun refind(number: Int, why: String) {
+        if (++refinds > MAX_REFINDS) {
+            screen.note("Trang phục $number: $why; đã tìm lại $MAX_REFINDS lần, bỏ qua ô này")
+            refinds = 0
+            return next()
+        }
+        screen.note("Trang phục $number: $why; tìm lại ô trên lưới")
+        // The skin being done is always the last one counted.
+        if (seen.isNotEmpty()) seen.removeAt(seen.lastIndex)
+        scan(null, 0, null)
+    }
+
+    /**
+     * The skin chosen: its own picture framed and a name read that is not the last skin's. Then either the strip is
+     * tapped for the effect list, or the screen is kept as it is.
+     */
+    private fun skin(cell: SkinScreens.Cell, number: Int, looks: Int) {
         screen.look(Text.PAGE) { look ->
             if (!screen.alive || over) {
                 look?.done(null)
@@ -352,7 +409,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             }
             if (look == null) {
                 return@look if (looks < SKIN_LOOKS - 1) {
-                    wait(SKIN_RETRY_MS) { skin(list, i, cells, cell, number, looks + 1) }
+                    wait(SKIN_RETRY_MS) { skin(cell, number, looks + 1) }
                 } else {
                     fail("Không chụp được màn hình")
                 }
@@ -360,50 +417,58 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             val page = look.page
             if (SkinScreens.video(page, look.words)) {
                 look.done(null)
-                return@look dismiss("Trang phục $number") { skin(list, i, cells, cell, number, looks) }
+                return@look dismiss("Trang phục $number") { skin(cell, number, looks) }
             }
             if (page.tab != SkinScreens.Tab.SKINS) {
                 look.done(photo(number) + "-roi-trang")
                 return@look fail("Chọn trang phục $number xong thì game rời tab Tr.phục (đã lưu ảnh màn hình)")
             }
             val name = SkinScreens.skinName(look.words)
-            val chosen = page.cells.any { it.chosen && it.same(cell) }
+            val framed = page.cells.firstOrNull { it.chosen }
+            val chosen = framed != null && framed.same(cell)
             if ((!chosen || name.isBlank() || name == lastName) && looks < SKIN_LOOKS - 1) {
                 look.done(null)
-                return@look wait(SKIN_RETRY_MS) { skin(list, i, cells, cell, number, looks + 1) }
+                return@look wait(SKIN_RETRY_MS) { skin(cell, number, looks + 1) }
             }
-            if (!chosen && !cellAgain) {
+            if (framed != null && !chosen) {
+                look.done(null)
+                return@look refind(number, "chạm trúng ô khác (lưới vừa trôi)")
+            }
+            // No picture framed in sight but a new name: the skin is chosen and the box slid it out of sight.
+            val named = name.isNotBlank() && name != lastName
+            if (!chosen && !named && !cellAgain) {
                 cellAgain = true
                 look.done(null)
+                val here = page.cells.firstOrNull { it.same(cell) }
+                    ?: return@look refind(number, "ô vừa chạm không còn ở chỗ cũ")
                 screen.note("Trang phục $number: ô vừa chạm chưa có khung chọn; chạm lại")
-                return@look tap(cell.x, cell.y, "ô trang phục $number") { wait(SKIN_WAIT_MS) { skin(list, i, cells, cell, number, 0) } }
+                return@look touch(here, number)
             }
-            if (!chosen) screen.note("Trang phục $number: ô vừa chạm chưa có khung chọn; vẫn chụp")
+            if (!chosen && !named) {
+                look.done(null)
+                return@look refind(number, "vẫn chưa chọn được ô")
+            }
+            if (!chosen) screen.note("Trang phục $number: chưa thấy khung chọn nhưng tên đã đổi; vẫn chụp")
+            refinds = 0
+            backed = false
+            lastCells = page.cells
             val edge = SkinScreens.heartAtEdge(look.words)
             if (page.strip && edge) screen.note("Trang phục $number: thấy dải nhưng trái tim ở mép trái; không bấm")
             if (page.strip && !edge) {
                 look.done(null)
                 tap(page.stripX.also { stripX = it }, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
-                    wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
+                    wait(LIST_WAIT_MS) { effects(cell, number, name, 0) }
                 }
             } else {
                 look.done(photo(number))
                 keep(Skin(number, name, emptyList(), false, photo(number)))
-                visit(list, i + 1, cells)
+                next()
             }
         }
     }
 
     /** The effect list open: kept with the skin, then closed. Not showing after [LIST_LOOKS] looks: the screen is kept. */
-    private fun effects(
-        list: List<SkinScreens.Cell>,
-        i: Int,
-        cells: List<SkinScreens.Cell>,
-        cell: SkinScreens.Cell,
-        number: Int,
-        name: String,
-        looks: Int
-    ) {
+    private fun effects(cell: SkinScreens.Cell, number: Int, name: String, looks: Int) {
         screen.look(Text.LIST) { look ->
             if (!screen.alive || over) {
                 look?.done(null)
@@ -411,7 +476,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             }
             if (look == null) {
                 return@look if (looks < LIST_LOOKS - 1) {
-                    wait(LIST_RETRY_MS) { effects(list, i, cells, cell, number, name, looks + 1) }
+                    wait(LIST_RETRY_MS) { effects(cell, number, name, looks + 1) }
                 } else {
                     fail("Không chụp được màn hình")
                 }
@@ -420,19 +485,20 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             // The animation started late, over the strip: once the page is back, the skin is looked at again.
             if (SkinScreens.video(page, look.words)) {
                 look.done(null)
-                return@look dismiss("Trang phục $number") { skin(list, i, cells, cell, number, 0) }
+                return@look dismiss("Trang phục $number") { skin(cell, number, 0) }
             }
-            if (page.panel) {
+            // A long list covers the tabs too; its lines, read, tell it when its edges do not show.
+            if (page.panel || SkinScreens.listed(look.effects)) {
                 val lines = SkinScreens.effects(look.effects.ifEmpty { look.words })
                 look.done(photo(number))
                 keep(Skin(number, name, lines, true, photo(number)))
-                return@look close(0) { visit(list, i + 1, cells) }
+                return@look close(0) { next() }
             }
             if (looks < LIST_LOOKS - 1) {
                 look.done(null)
-                return@look wait(LIST_RETRY_MS) { effects(list, i, cells, cell, number, name, looks + 1) }
+                return@look wait(LIST_RETRY_MS) { effects(cell, number, name, looks + 1) }
             }
-            if (page.tab != SkinScreens.Tab.SKINS) {
+            if (page.tab != SkinScreens.Tab.SKINS && !page.strip) {
                 look.done(photo(number) + "-roi-trang")
                 return@look fail("Bấm dải hiệu ứng của trang phục $number xong thì game rời tab Tr.phục (đã lưu ảnh màn hình)")
             }
@@ -441,13 +507,13 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                 look.done(null)
                 screen.note("Trang phục $number: chưa thấy danh sách hiệu ứng; bấm dải lần nữa")
                 return@look tap(page.stripX.also { stripX = it }, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
-                    wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
+                    wait(LIST_WAIT_MS) { effects(cell, number, name, 0) }
                 }
             }
             screen.note("Trang phục $number: bấm dải hiệu ứng mà không thấy danh sách; chụp màn như đang thấy")
             look.done(photo(number))
             keep(Skin(number, name, emptyList(), true, photo(number)))
-            visit(list, i + 1, cells)
+            next()
         }
     }
 
@@ -466,13 +532,15 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             }
             val page = look?.page
             look?.done(null)
+            // A list long enough to cover the tabs leaves the strip under it in sight.
+            val open = page != null && (page.panel || page.tab == null && page.strip)
             when {
                 page == null -> if (tries < 1) close(tries + 1, then) else fail("Không chụp được màn hình")
                 SkinScreens.video(page, emptyList()) -> dismiss("Đóng danh sách hiệu ứng") { closed(tries, then) }
+                open && tries < 1 -> close(tries + 1, then)
+                open -> fail("Không đóng được danh sách hiệu ứng của trang phục")
                 page.tab != SkinScreens.Tab.SKINS -> fail("Đóng danh sách hiệu ứng xong thì game rời tab Tr.phục")
-                !page.panel -> then()
-                tries < 1 -> close(tries + 1, then)
-                else -> fail("Không đóng được danh sách hiệu ứng của trang phục")
+                else -> then()
             }
         }
     }

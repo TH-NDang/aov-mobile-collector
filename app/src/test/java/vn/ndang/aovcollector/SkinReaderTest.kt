@@ -34,6 +34,22 @@ class SkinReaderTest {
         var leaveOn = -1
         var falseStripOn = -1
 
+        /**
+         * The box moving on its own, as on the user's run of 13/12/2026: back to the top once the list of a skin in
+         * [topAfterList] closes, one row down after a skin in [slideAfterTap] is chosen; drags in [overshoot] (counted
+         * from 1) move it two rows.
+         */
+        var topAfterList = emptySet<Int>()
+        var slideAfterTap = emptySet<Int>()
+        var overshoot = emptySet<Int>()
+        private var drags = 0
+
+        /** Skins whose effect list is long enough to cover the tabs, its edges not read: only its lines tell it. */
+        var tall = emptySet<Int>()
+
+        /** The hero's name under the skin's name. */
+        var heroName = "Violet"
+
         /** Skins whose animation plays full screen once chosen; [late] ones start it just as the strip is touched. */
         var animated = emptySet<Int>()
         var late = emptySet<Int>()
@@ -123,22 +139,34 @@ class SkinReaderTest {
                 }
                 return post { then(look) }
             }
-            val page = SkinScreens.Page(tab, visible().map { it.second }, strip(), panel)
+            val covered = panel && chosen in tall
+            val page = SkinScreens.Page(
+                if (covered) null else tab,
+                visible().map { it.second },
+                strip() || covered,
+                panel && !covered
+            )
             val words = ArrayList<GameScreens.Word>()
             if (text != SkinReader.Text.NONE) {
                 words += word("Tr.phục", .208, .246)
                 if (tab == SkinScreens.Tab.SKINS) {
                     words += word(skins[chosen].name, .85, .25, .2)
-                    words += word("Violet", .85, .33, .1, .05)
+                    words += word(heroName, .85, .33, .1, .05)
                     val withStrip = chosen > 0 && skins[chosen].strip
                     words += word("Thêm vào d.sách", if (withStrip) .222 else .105, .93, .08)
                     if (cards) words += word("Share", .10, .72)
                     if (panel) skins[chosen].effects.forEachIndexed { n, line -> words += word(line, .18, .30 + n * .05, .18) }
                 }
             }
+            val lines = if (text == SkinReader.Text.LIST && panel) {
+                skins[chosen].effects.mapIndexed { n, line -> GameScreens.Word(line, .11, .30 + n * .05, .27, .33 + n * .05) }
+            } else {
+                emptyList()
+            }
             val look = object : SkinReader.Look {
                 override val page = page
                 override val words = words
+                override val effects = lines
 
                 override fun done(keep: String?) {
                     if (keep != null) kept += keep
@@ -163,7 +191,10 @@ class SkinReaderTest {
                 tab == SkinScreens.Tab.DETAILS && near(SkinScreens.SKINS_TAB_X, SkinScreens.TAB_Y) -> tab = SkinScreens.Tab.SKINS
                 tab == SkinScreens.Tab.SKINS && near(SkinScreens.VIEW_SWITCH_X, SkinScreens.VIEW_SWITCH_Y) -> cards = !cards
                 tab == SkinScreens.Tab.SKINS && y > .86 && x < .30 -> when {
-                    panel -> panel = false
+                    panel -> {
+                        panel = false
+                        if (chosen in topAfterList) offset = 0
+                    }
                     strip() -> {
                         stripTaps++
                         if (chosen == leaveOn) {
@@ -175,7 +206,10 @@ class SkinReaderTest {
                     chosen == 0 -> defaultTaps++
                     else -> heartTaps++
                 }
-                panel && near(SkinScreens.OUTSIDE_X, SkinScreens.OUTSIDE_Y, .05) -> panel = false
+                panel && near(SkinScreens.OUTSIDE_X, SkinScreens.OUTSIDE_Y, .05) -> {
+                    panel = false
+                    if (chosen in topAfterList) offset = 0
+                }
                 else -> visible().firstOrNull { (_, c) -> x in c.left..c.right && y in c.top..c.bottom }?.let { (i, _) ->
                     if (i == 0) defaultTaps++
                     if (i != chosen) {
@@ -183,6 +217,7 @@ class SkinReaderTest {
                         pending = i in late
                     }
                     chosen = i
+                    if (i in slideAfterTap) offset = maxOf(0, offset - 1)
                 }
             }
             post { then(true) }
@@ -193,7 +228,7 @@ class SkinReaderTest {
                 if (to > from) {
                     offset = if (fling) 0 else maxOf(0, offset - 1)
                 } else if (abs(from - to - SkinScreens.ROW_PITCH) < .01) {
-                    offset = minOf(lastOffset, offset + 1)
+                    offset = minOf(lastOffset, offset + if (++drags in overshoot) 2 else 1)
                 }
             }
             post { then(true) }
@@ -326,6 +361,60 @@ class SkinReaderTest {
         game.run(game.reader())
         assertEquals((1..3).map { SkinReader.photo(it) }, game.kept)
         assertEquals(1, game.videoTaps)
+    }
+
+    @Test fun findsEachPictureAgainWhenTheBoxSlidesBack() {
+        val game = Game(skins(17))
+        // As Natalya's run: the box back at the top once 5's list closed, one row down after 9 and 12 were chosen.
+        game.topAfterList = setOf(5)
+        game.slideAfterTap = setOf(9, 12)
+        game.run(game.reader())
+        val done = (game.outcome as SkinReader.Outcome.Done).skins
+        assertEquals((1..16).map { SkinReader.photo(it) }, game.kept)
+        assertEquals((1..16).map { "Trang phục $it" }, done.map { it.name })
+        assertEquals(0, game.heartTaps + game.defaultTaps)
+    }
+
+    @Test fun aTouchThatChoseAnotherPictureIsMadeAgain() {
+        val game = Game(skins(9))
+        // 3 slides the box down as it is chosen: had the box slid before the touch, the touch would choose 1.
+        game.slideAfterTap = setOf(2, 3)
+        game.topAfterList = setOf(4)
+        game.run(game.reader())
+        assertEquals((1..8).map { "Trang phục $it" }, (game.outcome as SkinReader.Outcome.Done).skins.map { it.name })
+        assertEquals(game.kept.distinct(), game.kept)
+    }
+
+    @Test fun aDragPastAWholeRowIsTakenBack() {
+        val game = Game(skins(15))
+        game.overshoot = setOf(1, 3)
+        game.run(game.reader())
+        assertEquals((1..14).map { "Trang phục $it" }, (game.outcome as SkinReader.Outcome.Done).skins.map { it.name })
+        assertTrue(game.notes.any { it.contains("trôi quá một hàng") })
+    }
+
+    @Test fun aListThatCoversTheTabsIsToldByItsLines() {
+        // Nine lines, as Tel'Annas Thứ nguyên vệ thần: the list reaches over the tabs.
+        val long = List(9) { "Vệ thần hiện thứ nguyên ${it + 1}" }
+        val game = Game(skins(6) { true }.mapIndexed { i, skin -> if (i == 2 || i == 4) Skin(skin.name, true, long) else skin })
+        game.tall = setOf(2, 4)
+        game.run(game.reader())
+        val done = (game.outcome as SkinReader.Outcome.Done).skins
+        assertEquals((1..5).map { SkinReader.photo(it) }, game.kept)
+        assertEquals(listOf(1, 9, 1, 9, 1), done.map { it.effects.size })
+        assertFalse(game.panel)
+    }
+
+    @Test fun leavesFlowbornAlone() {
+        val game = Game(skins(6))
+        game.heroName = "Flowborn"
+        game.run(game.reader())
+        val done = game.outcome as SkinReader.Outcome.Done
+        assertTrue(done.skins.isEmpty())
+        assertEquals("Flowborn", done.hero)
+        assertTrue(done.summary, done.summary.contains("tủ đồ riêng"))
+        assertTrue(game.kept.isEmpty())
+        assertEquals(0, game.defaultTaps + game.heartTaps + game.stripTaps)
     }
 
     @Test fun roughSeconds() {

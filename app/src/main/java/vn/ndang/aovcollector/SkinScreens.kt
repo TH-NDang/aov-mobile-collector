@@ -96,6 +96,23 @@ object SkinScreens {
     private const val PANEL_BOTTOM = .825
     private val PANEL_MARGINS = arrayOf(doubleArrayOf(.079, .086), doubleArrayOf(.274, .280))
 
+    /**
+     * The list's bottom, the same however many lines it holds (y 905 of 1080): an even navy band under its last line,
+     * then its rim, a row lighter in red. A long line can reach the right margin (Tel'Annas Thứ nguyên vệ thần, "Khung
+     * viền tôn quý siêu ngầu"), so the band and the rim stand in for that margin.
+     */
+    private const val BAND_TOP = .818
+    private const val BAND_BOTTOM = .832
+    private const val BAND_LEFT = .090
+    private const val BAND_RIGHT = .270
+    private const val RIM_TOP = .834
+    private const val RIM_BOTTOM = .842
+    private const val RIM_RED = 5
+
+    /** The effect list's lines start right of their icons, here; a line read there tells the list when its edges do not. */
+    private const val LINE_START_LEFT = .095
+    private const val LINE_START_RIGHT = .130
+
     /** The effect list's lines lie inside this box. */
     private const val LIST_LEFT = .080
     private const val LIST_RIGHT = .292
@@ -162,9 +179,10 @@ object SkinScreens {
     fun read(width: Int, height: Int, rows: (Int, IntArray) -> Unit, arrow: () -> Boolean = { false }): Page {
         val image = Rows(width, height, rows)
         val tab = tab(image)
-        val cells = cells(image)
-        val icon = strip(image)
         val panel = panel(image)
+        // The list lies over the grid: its lines would be read as pictures.
+        val cells = if (panel) emptyList() else cells(image)
+        val icon = strip(image)
         val gone = tab == null && cells.isEmpty() && icon == null && !panel
         return Page(tab, cells, icon != null, panel, gone && arrow(), icon ?: STRIP_TAP_X)
     }
@@ -303,11 +321,20 @@ object SkinScreens {
             // A whole row only: the box cuts the ones at its edges.
             val tops = (guess - nudge..guess + nudge).filter { it in first..last }
             if (tops.isEmpty()) continue
-            val top = tops.maxByOrNull { scores[it - first] }!!
-            if (scores[top - first] < CELL) continue
-            out += cell(image, 0, top)
+            val left = tops.maxByOrNull { scores[it - first] }!!
+            if (scores[left - first] < CELL) continue
             val right = tops.map { it to outline(image, 1, it) }.maxByOrNull { it.second }!!
-            if (right.second >= CELL) out += cell(image, 1, right.first)
+            // Both pictures of a row share its top. The chosen one's frame pulls its own outline a few pixels off, and
+            // a picture read off by a few pixels gives other blocks: the row's top is the one of the picture not chosen.
+            val leftCell = cell(image, 0, left)
+            val rightCell = if (right.second >= CELL) cell(image, 1, right.first) else null
+            val top = when {
+                rightCell == null || leftCell.chosen == rightCell.chosen -> null
+                leftCell.chosen -> right.first
+                else -> left
+            }
+            out += if (top != null && top != left) cell(image, 0, top) else leftCell
+            if (rightCell != null) out += if (top != null && top != right.first) cell(image, 1, top) else rightCell
         }
         return out
     }
@@ -430,36 +457,74 @@ object SkinScreens {
         return null
     }
 
-    /** The effect list: both its margins one even navy, above its bottom edge. */
+    /** Mean colour and how much each channel spreads, of [values]. */
+    private class Shade(values: List<Int>) {
+        val r: Double
+        val g: Double
+        val b: Double
+        val spread: Double
 
-    private fun panel(image: Rows): Boolean = PANEL_MARGINS.all { (left, right) ->
-        var sr = 0.0
-        var sg = 0.0
-        var sb = 0.0
-        val values = ArrayList<Int>()
-        for (y in image.y(PANEL_TOP)..image.y(PANEL_BOTTOM) step 2) {
-            for (x in image.x(left)..image.x(right) step 2) {
-                val p = image.px(x, y)
-                sr += r(p)
-                sg += g(p)
-                sb += b(p)
-                values += p
-            }
+        init {
+            val n = values.size.toDouble().coerceAtLeast(1.0)
+            r = values.sumOf { r(it) } / n
+            g = values.sumOf { g(it) } / n
+            b = values.sumOf { b(it) } / n
+
+            fun spread(channel: (Int) -> Int, mean: Double) = sqrt(values.sumOf { (channel(it) - mean) * (channel(it) - mean) } / n)
+            spread = if (values.isEmpty()) Double.MAX_VALUE else maxOf(spread(::r, r), spread(::g, g), spread(::b, b))
         }
-        val n = values.size.toDouble()
-        if (n == 0.0) return@all false
-        val mr = sr / n
-        val mg = sg / n
-        val mb = sb / n
 
-        fun spread(channel: (Int) -> Int, mean: Double) = sqrt(values.sumOf { (channel(it) - mean) * (channel(it) - mean) } / n)
-        mb - mr >= 25 &&
-            mb - mg >= 20 &&
-            mb in 60.0..175.0 &&
-            spread(::r, mr) <= 10 &&
-            spread(::g, mg) <= 10 &&
-            spread(::b, mb) <= 10
+        /** The list's see-through navy, one even colour. */
+        val navy get() = b - r >= 25 && b - g >= 20 && b in 60.0..175.0 && spread <= 10
     }
+
+    private fun shade(image: Rows, left: Double, right: Double, top: Double, bottom: Double, stepX: Int = 2): Shade {
+        val values = ArrayList<Int>()
+        for (y in image.y(top)..image.y(bottom) step 2) {
+            for (x in image.x(left)..image.x(right) step stepX) values += image.px(x, y)
+        }
+        return Shade(values)
+    }
+
+    /**
+     * The effect list: its left margin one even navy above its bottom edge, and either its right margin the same or
+     * its bottom band and rim ([BAND_TOP]) showing.
+     */
+    private fun panel(image: Rows): Boolean {
+        val (left, right) = PANEL_MARGINS.map { (l, r) -> shade(image, l, r, PANEL_TOP, PANEL_BOTTOM) }
+        if (!left.navy) return false
+        if (right.navy) return true
+        val band = shade(image, BAND_LEFT, BAND_RIGHT, BAND_TOP, BAND_BOTTOM, maxOf(2, image.x(4.0 / 2400)))
+        if (!band.navy || abs(band.b - left.b) > 15) return false
+        return (image.y(RIM_TOP)..image.y(RIM_BOTTOM)).any { y ->
+            val rim = shade(
+                image,
+                BAND_LEFT,
+                BAND_RIGHT,
+                y.toDouble() / image.height,
+                y.toDouble() / image.height,
+                maxOf(
+                    2,
+                    image.x(
+                        4.0 / 2400
+                    )
+                )
+            )
+            rim.spread <= 10 && rim.r >= band.r + RIM_RED && rim.b >= band.b - 5
+        }
+    }
+
+    /**
+     * The effect list told by its lines when its edges could not be read: two or more lines that start where the
+     * list's lines start, right of their icons, each with a few letters.
+     */
+    fun listed(effects: List<GameScreens.Word>) = effects.count {
+        it.left in LINE_START_LEFT..LINE_START_RIGHT && it.y in LIST_TOP..LIST_BOTTOM && it.text.count { c -> c.isLetter() } >= 6
+    } >= 2
+
+    /** A hero whose skins are in a wardrobe of its own, not on the "Tr.phục" grid: its name when on screen. */
+    fun ownWardrobe(words: List<GameScreens.Word>): String? =
+        words.firstOrNull { GameScreens.plain(it.text).contains("flowborn") }?.let { "Flowborn" }
 
     /** The skin's name, above the hero's name at the top right. */
     fun skinName(words: List<GameScreens.Word>): String = words.filter { it.x > .70 && it.y in 0.222..0.292 && it.right - it.left < .3 }
