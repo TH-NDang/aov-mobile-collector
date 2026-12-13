@@ -18,7 +18,8 @@ class SkinScreensTest {
      * The user's screenshots of Marja's skin tab (13/12/2026), brought to the phone's 2400x1080 from the smaller
      * pictures sent, the UID at the bottom blanked: [default] the default skin in the small-square view, [effects]
      * Phù Quang Mạc Ảnh with its strip of effect icons, [open] the same with the effect list open, [plain] Yêu nữ săn mồi
-     * without effects (the heart where the strip would be), [cards] the large-card view. JPEG decoded by the JDK's
+     * without effects (the heart where the strip would be), [cards] the large-card view; [video] a skin's animation
+     * playing full screen once chosen (sent the same day, 2400x1080, UID blanked). JPEG decoded by the JDK's
      * ImageIO, reached by reflection as in [GameEntryTest].
      */
     private fun shot(name: String): Shot {
@@ -47,6 +48,7 @@ class SkinScreensTest {
     private val open by lazy { shot("effects-open").page() }
     private val plain by lazy { shot("plain").page() }
     private val cards by lazy { shot("cards").page() }
+    private val video by lazy { shot("video").page() }
 
     @Test fun theSkinTabIsToldByItsGoldLine() {
         listOf(default, effects, open, plain, cards).forEach { assertEquals(SkinScreens.Tab.SKINS, it.tab) }
@@ -95,6 +97,23 @@ class SkinScreensTest {
         assertFalse(plain.strip)
         assertFalse(default.strip)
         assertFalse(cards.strip)
+    }
+
+    @Test fun aSkinAnimationPlayingFullScreenIsToldByItsRoundButton() {
+        assertTrue(video.video)
+        assertEquals(null, video.tab)
+        assertTrue(video.cells.isEmpty())
+        assertFalse(video.strip)
+        assertFalse(video.panel)
+        assertTrue(SkinScreens.video(video, emptyList()))
+        listOf(default, effects, open, plain, cards).forEach {
+            assertFalse(it.video)
+            assertFalse(SkinScreens.video(it, emptyList()))
+        }
+        // Read by its letters when the pixels miss it.
+        val noPixels = SkinScreens.Page(null, emptyList(), false, false)
+        assertTrue(SkinScreens.video(noPixels, listOf(word("AOV", .125, .72, .152, .745))))
+        assertFalse(SkinScreens.video(noPixels, emptyList()))
     }
 
     @Test fun theEffectListIsSeenOnlyWhenOpen() {

@@ -1,7 +1,9 @@
 package vn.ndang.aovcollector
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -71,6 +73,20 @@ object SkinScreens {
     const val OUTSIDE_X = .330
     const val OUTSIDE_Y = .930
 
+    /**
+     * A skin whose animation ("hoạt cảnh") was downloaded plays it full screen when chosen: the page's tabs, grid
+     * and strip are gone, only the back arrow and a round "AOV" button at the bottom left are on it, until the screen
+     * is touched. The button is a flat dark disk with a thin light ring and white letters.
+     */
+    private const val VIDEO_BUTTON_X = 333.0 / 2400
+    private const val VIDEO_BUTTON_Y = 793.0 / 1080
+    private const val VIDEO_BUTTON_R = 76.0 / 1080
+    private val VIDEO_TEXT = doubleArrayOf(302.0 / 2400, 780.0 / 1080, 365.0 / 2400, 803.0 / 1080)
+
+    /** A touch that brings the page back over the animation: the top middle, away from the back arrow and the button. */
+    const val VIDEO_TAP_X = .50
+    const val VIDEO_TAP_Y = .10
+
     /** The effect list's own margins, left and right of its lines, just above its bottom edge. */
     private const val PANEL_TOP = .770
     private const val PANEL_BOTTOM = .825
@@ -119,7 +135,7 @@ object SkinScreens {
     }
 
     /** What one screenshot of the skin tab shows. */
-    class Page(val tab: Tab?, val cells: List<Cell>, val strip: Boolean, val panel: Boolean)
+    class Page(val tab: Tab?, val cells: List<Cell>, val strip: Boolean, val panel: Boolean, val video: Boolean = false)
 
     fun distance(a: IntArray, b: IntArray): Int {
         if (a.size != b.size || a.isEmpty()) return Int.MAX_VALUE
@@ -130,7 +146,7 @@ object SkinScreens {
 
     fun read(width: Int, height: Int, rows: (Int, IntArray) -> Unit): Page {
         val image = Rows(width, height, rows)
-        return Page(tab(image), cells(image), strip(image), panel(image))
+        return Page(tab(image), cells(image), strip(image), panel(image), video(image))
     }
 
     fun tab(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = tab(Rows(width, height, rows))
@@ -140,6 +156,8 @@ object SkinScreens {
     fun strip(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = strip(Rows(width, height, rows))
 
     fun panel(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = panel(Rows(width, height, rows))
+
+    fun video(width: Int, height: Int, rows: (Int, IntArray) -> Unit) = video(Rows(width, height, rows))
 
     /** How clearly a picture of [column] with its top at [top] pixels shows ([outline]); for diagnostics. */
     internal fun outline(width: Int, height: Int, rows: (Int, IntArray) -> Unit, column: Int, top: Int) =
@@ -376,6 +394,46 @@ object SkinScreens {
     }
 
     /** The effect list: both its margins one even navy, above its bottom edge. */
+
+    /** The round "AOV" button of a skin animation playing full screen ([VIDEO_BUTTON_X]). */
+    private fun video(image: Rows): Boolean {
+        val cx = image.x(VIDEO_BUTTON_X)
+        val cy = image.y(VIDEO_BUTTON_Y)
+        val radius = VIDEO_BUTTON_R * image.height
+        // Inside, around the letters: one flat dark colour.
+        val inside = ArrayList<Int>()
+        for (f in listOf(.66, .76, .87)) {
+            for (a in 0 until 24) {
+                val t = a * Math.PI / 12
+                inside += luma(image.px((cx + f * radius * cos(t)).roundToInt(), (cy + f * radius * sin(t)).roundToInt()))
+            }
+        }
+        val mean = inside.average()
+        val spread = sqrt(inside.sumOf { (it - mean) * (it - mean) } / inside.size)
+        if (mean > 70 || spread > 5) return false
+        // The ring: lighter than the inside on most rays, within a few pixels of where it is drawn.
+        var lit = 0
+        for (a in 0 until 16) {
+            val t = a * Math.PI / 8
+            val brightest = (-4..4).maxOf { d ->
+                val r = radius + d * image.sy
+                luma(image.px((cx + r * cos(t)).roundToInt(), (cy + r * sin(t)).roundToInt()))
+            }
+            if (brightest >= mean + 20) lit++
+        }
+        if (lit < 12) return false
+        // The white letters.
+        var white = 0
+        var all = 0
+        for (y in image.y(VIDEO_TEXT[1])..image.y(VIDEO_TEXT[3]) step 2) {
+            for (x in image.x(VIDEO_TEXT[0])..image.x(VIDEO_TEXT[2]) step 2) {
+                all++
+                if (luma(image.px(x, y)) > 180) white++
+            }
+        }
+        return all > 0 && white >= all * .12
+    }
+
     private fun panel(image: Rows): Boolean = PANEL_MARGINS.all { (left, right) ->
         var sr = 0.0
         var sg = 0.0
@@ -429,6 +487,11 @@ object SkinScreens {
     fun skinsTab(words: List<GameScreens.Word>): GameScreens.Word? = words.firstOrNull {
         GameScreens.plain(it.text).let { p -> p == "trphuc" || p == "trangphuc" } && it.x < .30 && it.y in 0.20..0.30
     }
+
+    /** A skin animation playing full screen: its round button, by its pixels or its "AOV" letters. */
+    fun video(page: Page, words: List<GameScreens.Word>) = page.tab == null &&
+        !page.panel &&
+        (page.video || words.any { GameScreens.plain(it.text) == "aov" && it.x < .25 && it.y in 0.62..0.85 })
 
     /** The hero page's own title, "Chi tiết" at the top left, on both of its tabs. */
     fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "chitiet" && it.x < .25 && it.y < .10 }

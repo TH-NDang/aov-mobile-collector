@@ -7,7 +7,9 @@ import kotlin.math.abs
  * The user's way (13/12/2026): open the skin tab, pick each skin in the grid, and when the skin has a strip of effect
  * icons at the bottom left, tap it so the list of its effects shows, then keep the screen. A skin without effects
  * has only the "Thêm vào d.sách" heart there, which must not be tapped (it would put the skin on the wish list). The
- * first picture is the hero's default look, with the hero's video at the bottom left: it is skipped.
+ * first picture is the hero's default look, with the hero's video at the bottom left: it is skipped. A skin whose
+ * animation was downloaded plays it full screen when chosen, the page hidden until the screen is touched (user's
+ * screenshot of 13/12/2026): the reader touches the top middle and looks again ([SkinScreens.video]).
  *
  * Each skin gives one photo, trang-phuc-01, trang-phuc-02…, numbered in the grid's order after the default: with
  * the effect list open when the skin has one, so the skin's name, price and art and its effects are on one screen.
@@ -91,6 +93,10 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         /** After the tap that closes the effect list. */
         const val CLOSE_WAIT_MS = 600L
 
+        /** After a touch on a skin animation playing full screen, until the page is back; touches for one skin. */
+        const val VIDEO_WAIT_MS = 900L
+        const val MAX_VIDEO_TAPS = 4
+
         /** After a drag of the grid, then looks until two agree. */
         const val DRAG_WAIT_MS = 500L
         const val GRID_LOOKS = 4
@@ -127,6 +133,16 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private var lastName = ""
     private var over = false
 
+    /** Touches on a full-screen animation since the last skin was done (or the page opened). */
+    private var videoTaps = 0
+
+    /**
+     * The skin's picture or strip touched a second time: an animation that started just then takes the touch, and
+     * the page comes back without the skin chosen or its list open.
+     */
+    private var cellAgain = false
+    private var stripAgain = false
+
     fun start() = open(0, 0, 0)
 
     private fun fail(reason: String) {
@@ -146,6 +162,15 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private fun tap(x: Double, y: Double, what: String, then: () -> Unit) = screen.tap(x, y) { ok ->
         if (!screen.alive || over) return@tap
         if (ok) then() else fail("Không chạm được $what")
+    }
+
+    /** A skin animation playing full screen: one touch at the top middle brings the page back, then [then] looks again. */
+    private fun dismiss(what: String, then: () -> Unit) {
+        if (++videoTaps > MAX_VIDEO_TAPS) {
+            return fail("Hoạt cảnh trang phục vẫn che màn hình sau $MAX_VIDEO_TAPS lần chạm ($what)")
+        }
+        screen.note("$what: hoạt cảnh đang chiếu toàn màn; chạm để hiện lại giao diện")
+        tap(SkinScreens.VIDEO_TAP_X, SkinScreens.VIDEO_TAP_Y, "màn hoạt cảnh") { wait(VIDEO_WAIT_MS) { then() } }
     }
 
     /**
@@ -172,8 +197,10 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             look.done(null)
             val tabWord = SkinScreens.skinsTab(words)
             when {
+                SkinScreens.video(page, words) -> dismiss("Trang tướng") { open(looks, tabs, views) }
                 page.tab == SkinScreens.Tab.SKINS && page.panel -> close(0) { open(looks, tabs, views) }
                 page.tab == SkinScreens.Tab.SKINS && page.cells.isNotEmpty() -> {
+                    videoTaps = 0
                     SkinScreens.heroName(words)?.let {
                         hero = it
                         screen.hero(it)
@@ -242,6 +269,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                     fail("Không chụp được màn hình")
                 }
             }
+            if (SkinScreens.video(page, emptyList())) return@look dismiss("Lưới trang phục") { scan(before, looks, null) }
             if (page.tab != SkinScreens.Tab.SKINS) return@look fail("Không còn ở tab Tr.phục của tướng")
             if (page.panel) return@look close(0) { scan(before, looks, null) }
             val cells = page.cells
@@ -301,6 +329,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             screen.note("Đã qua $MAX_SKINS ô trang phục; dừng tướng này")
             return end()
         }
+        videoTaps = 0
+        cellAgain = false
+        stripAgain = false
         tap(cell.x, cell.y, "ô trang phục $number") {
             wait(SKIN_WAIT_MS) { skin(list, i, cells, cell, number, 0) }
         }
@@ -324,6 +355,10 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                 }
             }
             val page = look.page
+            if (SkinScreens.video(page, look.words)) {
+                look.done(null)
+                return@look dismiss("Trang phục $number") { skin(list, i, cells, cell, number, looks) }
+            }
             if (page.tab != SkinScreens.Tab.SKINS) {
                 look.done(photo(number) + "-roi-trang")
                 return@look fail("Chọn trang phục $number xong thì game rời tab Tr.phục (đã lưu ảnh màn hình)")
@@ -334,14 +369,19 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
                 look.done(null)
                 return@look wait(SKIN_RETRY_MS) { skin(list, i, cells, cell, number, looks + 1) }
             }
+            if (!chosen && !cellAgain) {
+                cellAgain = true
+                look.done(null)
+                screen.note("Trang phục $number: ô vừa chạm chưa có khung chọn; chạm lại")
+                return@look tap(cell.x, cell.y, "ô trang phục $number") { wait(SKIN_WAIT_MS) { skin(list, i, cells, cell, number, 0) } }
+            }
             if (!chosen) screen.note("Trang phục $number: ô vừa chạm chưa có khung chọn; vẫn chụp")
             val edge = SkinScreens.heartAtEdge(look.words)
             if (page.strip && edge) screen.note("Trang phục $number: thấy dải nhưng trái tim ở mép trái; không bấm")
-            lastName = name
             if (page.strip && !edge) {
                 look.done(null)
                 tap(SkinScreens.STRIP_TAP_X, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
-                    wait(LIST_WAIT_MS) { effects(list, i, cells, number, name, 0) }
+                    wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
                 }
             } else {
                 look.done(photo(number))
@@ -352,7 +392,15 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     }
 
     /** The effect list open: kept with the skin, then closed. Not showing after [LIST_LOOKS] looks: the screen is kept. */
-    private fun effects(list: List<SkinScreens.Cell>, i: Int, cells: List<SkinScreens.Cell>, number: Int, name: String, looks: Int) {
+    private fun effects(
+        list: List<SkinScreens.Cell>,
+        i: Int,
+        cells: List<SkinScreens.Cell>,
+        cell: SkinScreens.Cell,
+        number: Int,
+        name: String,
+        looks: Int
+    ) {
         screen.look(Text.LIST) { look ->
             if (!screen.alive || over) {
                 look?.done(null)
@@ -360,12 +408,17 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             }
             if (look == null) {
                 return@look if (looks < LIST_LOOKS - 1) {
-                    wait(LIST_RETRY_MS) { effects(list, i, cells, number, name, looks + 1) }
+                    wait(LIST_RETRY_MS) { effects(list, i, cells, cell, number, name, looks + 1) }
                 } else {
                     fail("Không chụp được màn hình")
                 }
             }
             val page = look.page
+            // The animation started late, over the strip: once the page is back, the skin is looked at again.
+            if (SkinScreens.video(page, look.words)) {
+                look.done(null)
+                return@look dismiss("Trang phục $number") { skin(list, i, cells, cell, number, 0) }
+            }
             if (page.panel) {
                 val lines = SkinScreens.effects(look.effects.ifEmpty { look.words })
                 look.done(photo(number))
@@ -374,11 +427,19 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             }
             if (looks < LIST_LOOKS - 1) {
                 look.done(null)
-                return@look wait(LIST_RETRY_MS) { effects(list, i, cells, number, name, looks + 1) }
+                return@look wait(LIST_RETRY_MS) { effects(list, i, cells, cell, number, name, looks + 1) }
             }
             if (page.tab != SkinScreens.Tab.SKINS) {
                 look.done(photo(number) + "-roi-trang")
                 return@look fail("Bấm dải hiệu ứng của trang phục $number xong thì game rời tab Tr.phục (đã lưu ảnh màn hình)")
+            }
+            if (page.strip && !stripAgain && !SkinScreens.heartAtEdge(look.words)) {
+                stripAgain = true
+                look.done(null)
+                screen.note("Trang phục $number: chưa thấy danh sách hiệu ứng; bấm dải lần nữa")
+                return@look tap(SkinScreens.STRIP_TAP_X, SkinScreens.STRIP_TAP_Y, "dải hiệu ứng của trang phục $number") {
+                    wait(LIST_WAIT_MS) { effects(list, i, cells, cell, number, name, 0) }
+                }
             }
             screen.note("Trang phục $number: bấm dải hiệu ứng mà không thấy danh sách; chụp màn như đang thấy")
             look.done(photo(number))
@@ -390,28 +451,31 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     /** Closes the effect list: a tap on the strip again, then on empty ground beside it. */
     private fun close(tries: Int, then: () -> Unit) {
         val (x, y) = if (tries == 0) SkinScreens.STRIP_TAP_X to SkinScreens.STRIP_TAP_Y else SkinScreens.OUTSIDE_X to SkinScreens.OUTSIDE_Y
-        tap(x, y, "chỗ đóng danh sách hiệu ứng") {
-            wait(CLOSE_WAIT_MS) {
-                screen.look(Text.NONE) { look ->
-                    if (!screen.alive || over) {
-                        look?.done(null)
-                        return@look
-                    }
-                    val page = look?.page
-                    look?.done(null)
-                    when {
-                        page == null -> if (tries < 1) close(tries + 1, then) else fail("Không chụp được màn hình")
-                        page.tab != SkinScreens.Tab.SKINS -> fail("Đóng danh sách hiệu ứng xong thì game rời tab Tr.phục")
-                        !page.panel -> then()
-                        tries < 1 -> close(tries + 1, then)
-                        else -> fail("Không đóng được danh sách hiệu ứng của trang phục")
-                    }
-                }
+        tap(x, y, "chỗ đóng danh sách hiệu ứng") { wait(CLOSE_WAIT_MS) { closed(tries, then) } }
+    }
+
+    /** Whether the effect list is closed; an animation over the page is touched away first, without a tap that could open the list again. */
+    private fun closed(tries: Int, then: () -> Unit) {
+        screen.look(Text.NONE) { look ->
+            if (!screen.alive || over) {
+                look?.done(null)
+                return@look
+            }
+            val page = look?.page
+            look?.done(null)
+            when {
+                page == null -> if (tries < 1) close(tries + 1, then) else fail("Không chụp được màn hình")
+                SkinScreens.video(page, emptyList()) -> dismiss("Đóng danh sách hiệu ứng") { closed(tries, then) }
+                page.tab != SkinScreens.Tab.SKINS -> fail("Đóng danh sách hiệu ứng xong thì game rời tab Tr.phục")
+                !page.panel -> then()
+                tries < 1 -> close(tries + 1, then)
+                else -> fail("Không đóng được danh sách hiệu ứng của trang phục")
             }
         }
     }
 
     private fun keep(skin: Skin) {
+        lastName = skin.name
         skins += skin
         screen.skin(skin)
         val what = if (skin.strip) "${skin.effects.size} dòng hiệu ứng" else "không có dải hiệu ứng"

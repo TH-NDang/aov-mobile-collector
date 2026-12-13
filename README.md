@@ -1,4 +1,12 @@
-# AOV Mobile Collector — v0.13.68
+# AOV Mobile Collector — v0.13.69
+
+## v0.13.69: Trang phục tướng chạm qua hoạt cảnh chiếu toàn màn
+
+Lượt chạy đầu của người dùng dừng ở trang phục có hoạt cảnh đã tải: chọn trang phục đó thì game chiếu hoạt cảnh toàn màn hình, chỉ còn nút quay lại và nút tròn "AOV" ở dưới trái, giao diện (lưới, dải hiệu ứng) chỉ hiện lại khi chạm vào màn.
+
+- App nhận màn này bằng nút tròn "AOV" (đĩa tối phẳng, viền sáng mỏng, chữ trắng; hoặc chữ "AOV" đọc được ở đó), chạm một lần ở giữa phía trên màn (xa nút quay lại và nút AOV) rồi nhìn lại. Áp dụng ở mọi bước: lúc mở trang, sau khi chọn trang phục, sau khi bấm dải hiệu ứng (hoạt cảnh bắt đầu trễ đúng lúc bấm), khi đóng danh sách và khi kéo lưới. Mỗi trang phục chạm tối đa 4 lần, quá thì dừng và báo.
+- Ô vừa chạm chưa có khung chọn (lần chạm bị hoạt cảnh nhận mất) thì chạm lại ô một lần; bấm dải mà chưa thấy danh sách thì bấm dải thêm một lần, trước khi chụp màn như đang thấy.
+- Kiểm thử: ảnh hoạt cảnh của người dùng (đã che UID) thêm vào `skin-video.jpg`; `SkinReaderTest` thêm trang phục có hoạt cảnh khi chọn, hoạt cảnh bắt đầu lúc bấm dải, và hoạt cảnh đang chiếu khi vừa mở trang.
 
 ## v0.13.68: Trang phục tướng, mỗi trang phục một ảnh
 

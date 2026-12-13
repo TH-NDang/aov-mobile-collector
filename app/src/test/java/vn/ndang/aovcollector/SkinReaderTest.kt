@@ -33,6 +33,13 @@ class SkinReaderTest {
         var opensList = true
         var leaveOn = -1
         var falseStripOn = -1
+
+        /** Skins whose animation plays full screen once chosen; [late] ones start it just as the strip is touched. */
+        var animated = emptySet<Int>()
+        var late = emptySet<Int>()
+        var video = false
+        var videoTaps = 0
+        private var pending = false
         val kept = ArrayList<String>()
         val notes = ArrayList<String>()
         val done = ArrayList<SkinReader.Skin>()
@@ -65,7 +72,7 @@ class SkinReaderTest {
         private fun signature(i: Int) = java.util.Random(i.toLong()).let { r -> IntArray(108) { r.nextInt(256) } }
 
         private fun visible(): List<Pair<Int, SkinScreens.Cell>> {
-            if (tab != SkinScreens.Tab.SKINS || cards || panel) return emptyList()
+            if (video || tab != SkinScreens.Tab.SKINS || cards || panel) return emptyList()
             val out = ArrayList<Pair<Int, SkinScreens.Cell>>()
             for (k in 0..1) {
                 for (column in 0..1) {
@@ -97,10 +104,25 @@ class SkinReaderTest {
             y + h / 2
         )
 
-        private fun strip() =
-            tab == SkinScreens.Tab.SKINS && !cards && !panel && chosen > 0 && (skins[chosen].strip || chosen == falseStripOn)
+        private fun strip() = !video &&
+            tab == SkinScreens.Tab.SKINS &&
+            !cards &&
+            !panel &&
+            chosen > 0 &&
+            (skins[chosen].strip || chosen == falseStripOn)
 
         override fun look(text: SkinReader.Text, then: (SkinReader.Look?) -> Unit) {
+            if (video) {
+                val look = object : SkinReader.Look {
+                    override val page = SkinScreens.Page(null, emptyList(), false, false, true)
+                    override val words = emptyList<GameScreens.Word>()
+
+                    override fun done(keep: String?) {
+                        if (keep != null) kept += "$keep (hoạt cảnh)"
+                    }
+                }
+                return post { then(look) }
+            }
             val page = SkinScreens.Page(tab, visible().map { it.second }, strip(), panel)
             val words = ArrayList<GameScreens.Word>()
             if (text != SkinReader.Text.NONE) {
@@ -128,6 +150,16 @@ class SkinReaderTest {
         override fun tap(x: Double, y: Double, then: (Boolean) -> Unit) {
             fun near(px: Double, py: Double, r: Double = .02) = abs(x - px) < r && abs(y - py) < r
             when {
+                // Any touch on the animation only brings the page back.
+                video -> {
+                    video = false
+                    videoTaps++
+                }
+                // The animation starts just as the strip is touched, and takes the touch.
+                pending && y > .86 && x < .30 -> {
+                    pending = false
+                    video = true
+                }
                 tab == SkinScreens.Tab.DETAILS && near(SkinScreens.SKINS_TAB_X, SkinScreens.TAB_Y) -> tab = SkinScreens.Tab.SKINS
                 tab == SkinScreens.Tab.SKINS && near(SkinScreens.VIEW_SWITCH_X, SkinScreens.VIEW_SWITCH_Y) -> cards = !cards
                 tab == SkinScreens.Tab.SKINS && y > .86 && x < .30 -> when {
@@ -146,6 +178,10 @@ class SkinReaderTest {
                 panel && near(SkinScreens.OUTSIDE_X, SkinScreens.OUTSIDE_Y, .05) -> panel = false
                 else -> visible().firstOrNull { (_, c) -> x in c.left..c.right && y in c.top..c.bottom }?.let { (i, _) ->
                     if (i == 0) defaultTaps++
+                    if (i != chosen) {
+                        video = i in animated
+                        pending = i in late
+                    }
                     chosen = i
                 }
             }
@@ -153,7 +189,7 @@ class SkinReaderTest {
         }
 
         override fun drag(x: Double, from: Double, to: Double, fling: Boolean, then: (Boolean) -> Unit) {
-            if (!panel && tab == SkinScreens.Tab.SKINS && !cards) {
+            if (!video && !panel && tab == SkinScreens.Tab.SKINS && !cards) {
                 if (to > from) {
                     offset = if (fling) 0 else maxOf(0, offset - 1)
                 } else if (abs(from - to - SkinScreens.ROW_PITCH) < .01) {
@@ -266,6 +302,30 @@ class SkinReaderTest {
         val failed = game.outcome as SkinReader.Outcome.Failed
         assertTrue(failed.reason, failed.reason.contains("rời tab"))
         assertEquals(listOf(SkinReader.photo(1), SkinReader.photo(2) + "-roi-trang"), game.kept)
+    }
+
+    @Test fun touchesAwayASkinAnimationPlayingFullScreen() {
+        val game = Game(skins(9))
+        // 2 and 5 have effects, 3 has none; 7 starts its animation as its strip is touched.
+        game.animated = setOf(2, 3, 5)
+        game.late = setOf(7)
+        game.run(game.reader())
+        val done = (game.outcome as SkinReader.Outcome.Done).skins
+        assertEquals((1..8).map { SkinReader.photo(it) }, game.kept)
+        assertEquals((1..8).map { "Trang phục $it" }, done.map { it.name })
+        assertEquals(4, game.videoTaps)
+        // Every skin with a strip still has its list read, 7 too.
+        assertTrue(done.filter { it.strip }.all { it.effects.size == 1 })
+        assertEquals(0, game.heartTaps + game.defaultTaps)
+        assertTrue(game.notes.any { it.contains("hoạt cảnh") })
+    }
+
+    @Test fun anAnimationAlreadyPlayingWhenThePageOpens() {
+        val game = Game(skins(4))
+        game.video = true
+        game.run(game.reader())
+        assertEquals((1..3).map { SkinReader.photo(it) }, game.kept)
+        assertEquals(1, game.videoTaps)
     }
 
     @Test fun roughSeconds() {
