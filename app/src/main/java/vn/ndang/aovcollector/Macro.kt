@@ -13,13 +13,14 @@ class Macro(val raw: String) {
 
     /**
      * Photos step [i] takes: a "skills" step at least the four icons' tabs, more for five icons or other forms; a
-     * "skins" step one per skin, about nine for a hero.
+     * "skins" step one per skin, about nine for a hero; an "items" step about two for each item of its tabs.
      */
     fun photos(i: Int): Int = steps.getJSONObject(i).let { s ->
         when (s.getString("type")) {
             "screenshot" -> 1
             "skills" -> if (s.optBoolean("detailOnly")) 4 else 8
             "skins" -> SkinReader.TYPICAL
+            "items" -> ItemReader.photos(BuiltInMacros.itemTabs(s).size, BuiltInMacros.itemOptions(s))
             else -> 0
         }
     }
@@ -30,7 +31,7 @@ class Macro(val raw: String) {
     val photosVary: Boolean by lazy {
         (0 until steps.length()).any {
             steps.getJSONObject(it).getString("type") in
-                setOf("skills", "skins", "ranking", "board", "chess", "pro-builds", "event-invite")
+                setOf("skills", "skins", "ranking", "board", "chess", "pro-builds", "items", "event-invite")
         }
     }
     val hash = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -119,6 +120,15 @@ class Macro(val raw: String) {
                     require(json.optString("collectionMode") == "pro-builds") { "pro-builds: không đúng chế độ" }
                     require(s.getInt("heroes") in 1..BuiltInMacros.ALL) { "pro-builds: số tướng không hợp lệ" }
                     require(s.optInt("combos", ProSimpleReader.MAX) in 1..BuiltInMacros.ALL) { "pro-builds: số combo không hợp lệ" }
+                }
+                "items" -> {
+                    require(json.optString("collectionMode") == "items") { "items: không đúng chế độ" }
+                    val tabs = s.getJSONArray("tabs")
+                    require(tabs.length() in 1..ItemScreens.TABS.size) { "items: chọn ít nhất một tab" }
+                    val list = (0 until tabs.length()).map { tabs.getString(it) }
+                    require(list.distinct().size == list.size && list.all { t -> ItemScreens.TABS.any { it.slug == t } }) {
+                        "items: tab không hợp lệ"
+                    }
                 }
                 "chess" -> {
                     require(json.optString("collectionMode") == "chess") { "chess: không đúng chế độ" }
@@ -421,6 +431,46 @@ object BuiltInMacros {
             .put("openGame", openGame).put("checkAccount", openGame && checkAccount).put("traceEntry", traceEntry)
             .put("builtinVersion", VERSION).put("steps", steps).toString(2)
     }
+
+    /**
+     * Every item of the shop's [tabs] ([ItemScreens.TABS] slugs), "Trang bị" ([ItemReader]): reached from the lobby
+     * through any hero's Chuẩn bị. [text] drags a long text up for the rest; [details] opens "Chi tiết đồ" of each item.
+     * With [openGame], the game is opened and left at the lobby first ([checkAccount], [traceEntry] as for the list).
+     */
+    fun items(
+        openGame: Boolean = false,
+        checkAccount: Boolean = false,
+        traceEntry: Boolean = true,
+        tabs: List<String> = ItemScreens.TABS.map { it.slug },
+        text: Boolean = true,
+        details: Boolean = true
+    ): String {
+        require(tabs.isNotEmpty()) { "Chọn ít nhất một tab" }
+        // In the shop's order, whatever order they were chosen in.
+        val ordered = ItemScreens.TABS.map { it.slug }.filter { it in tabs }
+        val steps = org.json.JSONArray()
+        if (openGame) steps.put(JSONObject().put("type", "enter").put("to", "lobby"))
+        steps.put(JSONObject().put("type", "wait").put("ms", if (openGame) 1000 else 1500))
+        steps.put(JSONObject().put("type", "items").put("tabs", org.json.JSONArray(ordered)).put("text", text).put("details", details))
+        return JSONObject().put("name", "item-shop").put("targetPackage", "com.garena.game.kgvn").put("orientation", "landscape")
+            .put("collectionMode", "items").put("heroName", "").put("itemTabs", org.json.JSONArray(ordered))
+            .put("itemText", text).put("itemDetails", details)
+            .put("openGame", openGame).put("checkAccount", openGame && checkAccount).put("traceEntry", traceEntry)
+            .put("builtinVersion", VERSION).put("steps", steps).toString(2)
+    }
+
+    /** The shop tabs ([ItemScreens.TABS] indexes, in their order) an item macro or its step asks for; all when it names none. */
+    fun itemTabs(json: JSONObject): List<Int> {
+        val names = json.optJSONArray("itemTabs") ?: json.optJSONArray("tabs") ?: return ItemScreens.TABS.indices.toList()
+        val wanted = (0 until names.length()).map { names.optString(it) }.toSet()
+        return ItemScreens.TABS.indices.filter { ItemScreens.TABS[it].slug in wanted }.ifEmpty { ItemScreens.TABS.indices.toList() }
+    }
+
+    /** What an item macro or its step does for each item; both on when it says nothing. */
+    fun itemOptions(json: JSONObject) = ItemReader.Options(
+        json.optBoolean("itemText", json.optBoolean("text", true)),
+        json.optBoolean("itemDetails", json.optBoolean("details", true))
+    )
 
     /** Selectable Cờ Liên Quân encyclopedia: no section is implicitly collected. */
     fun chess(options: ChessWiki.Options): String {

@@ -4,8 +4,11 @@ import android.widget.TextView
 
 /** Visual task identity only; persisted macro modes and picker actions remain unchanged. */
 internal object TaskIcons {
-    /** The picker's built-in entries in order; "skins" is "Trang phục tướng", a hero run with skins. */
-    val builtInModes = listOf("all", "skins", "ranking", "board", "chess", "pro-builds", "event-invite")
+    /**
+     * The picker's built-in entries in order; "skins" is "Trang phục tướng", a hero run with skins; "items" the shop's
+     * items ("Trang bị").
+     */
+    val builtInModes = listOf("all", "skins", "ranking", "board", "chess", "pro-builds", "items", "event-invite")
 
     fun drawable(mode: String): Int = when (mode) {
         "single", "all", "pick" -> R.drawable.ic_task_hero
@@ -14,6 +17,7 @@ internal object TaskIcons {
         "board" -> R.drawable.ic_task_warzone
         "chess" -> R.drawable.ic_task_chess
         "pro-builds" -> R.drawable.ic_task_combo
+        "items" -> R.drawable.ic_task_item
         "event-invite" -> R.drawable.ic_task_invite
         "manual" -> R.drawable.ic_panel_camera
         else -> R.drawable.ic_task_macro

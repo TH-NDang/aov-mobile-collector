@@ -14,7 +14,7 @@ object GameEntryPolicy {
             )
 
     /** Steps that find their own way from the lobby and skip what their run already saved. */
-    private val fromLobby = setOf("ranking", "board", "chess", "pro-builds")
+    private val fromLobby = setOf("ranking", "board", "chess", "pro-builds", "items")
 
     /** True when the step being resumed at [index] can safely start again from the lobby. */
     fun resumesFromLobby(macro: Macro, index: Int): Boolean =
