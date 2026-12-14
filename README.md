@@ -1,4 +1,14 @@
-# AOV Mobile Collector — v0.13.71
+# AOV Mobile Collector — v0.13.72
+
+## v0.13.72: Trang phục tướng không còn kéo lưới mãi ở cuối lưới
+
+Ảnh người dùng gửi (Mina, cuối lưới, không còn ô bên dưới): app cứ kéo lưới lên mãi mà không sang trang phục sau.
+
+- **Nguyên nhân:** hai trang phục tóc đỏ của Mina nằm chồng nhau ở cột phải chỉ cách nhau 13, dưới ngưỡng 14, nên app coi chúng là một. Trang phục dưới bị coi là đã chụp, và app thấy "cùng một ô" ở hai chỗ cách nhau một hàng nên tưởng lưới vẫn đang trôi, rồi kéo tiếp đến 120 lần.
+- **Nhận ô:** mỗi ô giờ được đọc thành 8x8 ô màu (trước là 6x6), ở 5 độ cao lệch nhau vài điểm ảnh, rồi lấy độ cao khớp nhất. Trên lượt chạy aov-skin-v1, cùng một trang phục giờ cách nhau 0–3, hai trang phục khác nhau cách nhau từ 18 trở lên (cặp Mina là 13). Ngưỡng hạ từ 14 xuống 8.
+- **Lưới có trôi không:** app chỉ coi lưới đứng yên khi ít nhất 2/3 số ô vẫn đúng ô cũ ở đúng chỗ cũ, không còn so ô này với một ô giống nó ở hàng khác.
+- Thêm giới hạn: kéo 30 lần liền mà không thấy ô mới thì dừng tướng đó, ghi chú lại, rồi sang tướng sau.
+- Kiểm thử: ảnh Mina (đã che UID) `skin-alike.jpg`; lưới giả có hai trang phục giống nhau chồng nhau.
 
 ## v0.13.71: Trang phục tướng tìm lại ô khi lưới tự trôi, bỏ qua Flowborn
 

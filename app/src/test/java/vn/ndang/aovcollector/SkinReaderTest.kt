@@ -42,13 +42,18 @@ class SkinReaderTest {
         var topAfterList = emptySet<Int>()
         var slideAfterTap = emptySet<Int>()
         var overshoot = emptySet<Int>()
-        private var drags = 0
+        private var made = 0
 
         /** Skins whose effect list is long enough to cover the tabs, its edges not read: only its lines tell it. */
         var tall = emptySet<Int>()
 
         /** The hero's name under the skin's name. */
         var heroName = "Violet"
+
+        /** Skins whose picture looks like another's (skin to its look-alike), [alikeBy] apart on average. */
+        var alike = emptyMap<Int, Int>()
+        var alikeBy = 0
+        var drags = 0
 
         /** Skins whose animation plays full screen once chosen; [late] ones start it just as the strip is touched. */
         var animated = emptySet<Int>()
@@ -85,7 +90,17 @@ class SkinReaderTest {
 
         private fun left(column: Int) = if (column == 0) 233.0 / 2400 else 402.0 / 2400
 
-        private fun signature(i: Int) = java.util.Random(i.toLong()).let { r -> IntArray(108) { r.nextInt(256) } }
+        private fun signature(i: Int): IntArray = alike[i]?.let { other ->
+            signature(other).mapIndexed { n, v ->
+                if (n % 2 ==
+                    0
+                ) {
+                    (v + alikeBy).coerceAtMost(255)
+                } else {
+                    (v - alikeBy).coerceAtLeast(0)
+                }
+            }.toIntArray()
+        } ?: java.util.Random(i.toLong()).let { r -> IntArray(192) { 20 + r.nextInt(216) } }
 
         private fun visible(): List<Pair<Int, SkinScreens.Cell>> {
             if (video || tab != SkinScreens.Tab.SKINS || cards || panel) return emptyList()
@@ -224,11 +239,12 @@ class SkinReaderTest {
         }
 
         override fun drag(x: Double, from: Double, to: Double, fling: Boolean, then: (Boolean) -> Unit) {
+            if (!fling) drags++
             if (!video && !panel && tab == SkinScreens.Tab.SKINS && !cards) {
                 if (to > from) {
                     offset = if (fling) 0 else maxOf(0, offset - 1)
                 } else if (abs(from - to - SkinScreens.ROW_PITCH) < .01) {
-                    offset = minOf(lastOffset, offset + if (++drags in overshoot) 2 else 1)
+                    offset = minOf(lastOffset, offset + if (++made in overshoot) 2 else 1)
                 }
             }
             post { then(true) }
@@ -415,6 +431,26 @@ class SkinReaderTest {
         assertTrue(done.summary, done.summary.contains("tủ đồ riêng"))
         assertTrue(game.kept.isEmpty())
         assertEquals(0, game.defaultTaps + game.heartTaps + game.stripTaps)
+    }
+
+    @Test fun twoSkinsThatLookAlikeOneUnderTheOtherAreBothTaken() {
+        // As Mina's two red-haired skins: 10 apart, under the old bound of 14, over the new one of 8.
+        val game = Game(skins(6))
+        game.alike = mapOf(5 to 3)
+        game.alikeBy = 10
+        game.run(game.reader())
+        assertEquals((1..5).map { "Trang phục $it" }, (game.outcome as SkinReader.Outcome.Done).skins.map { it.name })
+        assertTrue("${game.drags}", game.drags <= 3)
+    }
+
+    @Test fun aBoxThatStandsStillEndsTheGridEvenWithLookAlikes() {
+        // Two skins that read as one: the second is not taken, but the end of the grid is still seen at once.
+        val game = Game(skins(6))
+        game.alike = mapOf(5 to 3)
+        game.alikeBy = 3
+        game.run(game.reader())
+        assertEquals((1..4).map { "Trang phục $it" }, (game.outcome as SkinReader.Outcome.Done).skins.map { it.name })
+        assertTrue("${game.drags}", game.drags <= 3)
     }
 
     @Test fun roughSeconds() {

@@ -117,6 +117,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         /** Times one skin's picture is looked for again after the box moved under a touch, before it is passed by. */
         const val MAX_REFINDS = 3
 
+        /** Drags in a row that find no new picture before the hero is ended: a box that slid back is followed down. */
+        const val MAX_IDLE_DRAGS = 30
+
         /** Where a picture counts as not moved after a drag. */
         private const val STILL = .015
 
@@ -141,6 +144,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private val skins = ArrayList<Skin>()
     private var hero: String? = null
     private var drags = 0
+
+    /** Drags since the last new picture was found. */
+    private var idleDrags = 0
     private var lastName = ""
     private var over = false
 
@@ -335,16 +341,24 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private fun same(a: List<SkinScreens.Cell>, b: List<SkinScreens.Cell>) =
         a.size == b.size && a.zip(b).all { (p, q) -> p.column == q.column && abs(p.top - q.top) < .01 && p.same(q) }
 
-    /** Whether the grid moved between [before] and [now]: a picture in both that changed place, or none in both. */
+    /**
+     * Whether the grid moved between [before] and [now]: fewer than two in three of the pictures now are the same
+     * picture at the same place as before. Each picture is matched where it stands, so two skins that look alike, one
+     * under the other, cannot make a box that stood still seem moved by a row.
+     */
     private fun moved(before: List<SkinScreens.Cell>, now: List<SkinScreens.Cell>): Boolean {
-        val shifts = now.flatMap { c -> before.filter { it.same(c) }.map { abs(it.top - c.top) } }
-        return shifts.isEmpty() || shifts.any { it > STILL }
+        val still = now.count { c -> before.any { it.column == c.column && abs(it.top - c.top) <= STILL && it.same(c) } }
+        return still * 3 < now.size * 2
     }
 
     /** The box one row up for the next pictures, or with [back] one row down again. */
     private fun drag(cells: List<SkinScreens.Cell>, back: Boolean = false) {
         if (++drags > MAX_DRAGS) {
             screen.note("Đã kéo lưới trang phục $MAX_DRAGS lần; dừng tướng này ở ${skins.size} trang phục")
+            return end()
+        }
+        if (++idleDrags > MAX_IDLE_DRAGS) {
+            screen.note("Kéo lưới $MAX_IDLE_DRAGS lần liền không thấy ô mới; dừng tướng này ở ${skins.size} trang phục")
             return end()
         }
         val from = SkinScreens.DRAG_FROM
@@ -363,6 +377,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
     private fun visit(cell: SkinScreens.Cell) {
         val number = seen.size
         seen += cell
+        idleDrags = 0
         if (number == 0) {
             screen.note("Trang phục: bỏ qua ô đầu (dáng mặc định của tướng)")
             return next()

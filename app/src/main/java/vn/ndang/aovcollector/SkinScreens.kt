@@ -124,18 +124,30 @@ object SkinScreens {
     /** A line closer than this share of its height under the one before is that effect's wrapped end. */
     private const val WRAP = .5
 
-    /** Two pictures are one skin when their [Cell.signature]s differ by less than this on average. */
-    private const val SAME = 14
+    /**
+     * Two pictures are one skin when their [Cell.signature]s differ by less than this on average, the best of a few
+     * heights ([SHIFTS]). On the user's run of 13/12/2026 one skin read 0–4 apart, framed or not, wherever the box
+     * stood; two skins 13 at the least (Mina's two red-haired skins, one under the other), else 16 and more. The old
+     * bound of 14 took those two Mina skins for one: the second was never taken, and the box was dragged on and on.
+     */
+    private const val SAME = 8
 
     /** A picture still loading is flat: its blocks' brightness spreads less than this. */
     private const val TEXTURE = 6.0
 
-    private const val GRID = 6
+    private const val GRID = 8
+
+    /** The picture's blocks are read this far in from its edges, away from the chosen one's frame (pixels of 2400). */
+    private const val INSET = 16
+
+    /** Heights the blocks are also read at, pixels of 1080 up and down: a picture's top is found to a few pixels only. */
+    private val SHIFTS = intArrayOf(-6, -3, 3, 6)
 
     /**
      * One square picture of the grid, as screen fractions. [signature] is the picture's middle in [GRID]x[GRID] blocks
      * of average colour, away from the cream frame of the chosen one: the same skin gives the same blocks wherever the
-     * box is scrolled, so the reader knows the skins it has done without reading their names.
+     * box is scrolled, so the reader knows the skins it has done without reading their names. [shifted]: the same
+     * blocks read a few pixels higher and lower ([SHIFTS]).
      */
     class Cell(
         val column: Int,
@@ -145,12 +157,16 @@ object SkinScreens {
         val bottom: Double,
         val signature: IntArray,
         val loaded: Boolean,
-        val chosen: Boolean
+        val chosen: Boolean,
+        val shifted: List<IntArray> = emptyList()
     ) {
         val x get() = (left + right) / 2
         val y get() = (top + bottom) / 2
 
-        fun same(other: Cell) = distance(signature, other.signature) < SAME
+        /** How far apart the two pictures read, at the height where they agree best. */
+        fun distanceTo(other: Cell) = (shifted + listOf(signature)).minOf { distance(it, other.signature) }
+
+        fun same(other: Cell) = distanceTo(other) < SAME
 
         override fun toString() = "ô ${column + 1} ở ${(x * 100).roundToInt()}%,${(y * 100).roundToInt()}%"
     }
@@ -341,15 +357,36 @@ object SkinScreens {
 
     private fun cell(image: Rows, column: Int, top: Int): Cell {
         val l = image.x(COLUMN_LEFT[column])
-        val r = l + image.x(CELL_WIDTH)
+        val right = l + image.x(CELL_WIDTH)
         val bottom = top + image.y(CELL_HEIGHT)
-        val inset = maxOf(8, (20 * image.sx).roundToInt())
+        val inset = maxOf(6, (INSET * image.sx).roundToInt())
         val x0 = l + inset
         val y0 = top + inset
-        val w = (r - inset - x0).coerceAtLeast(GRID)
+        val w = (right - inset - x0).coerceAtLeast(GRID)
         val h = (bottom - inset - y0).coerceAtLeast(GRID)
+        val signature = blocks(image, x0, y0, w, h)
+        val shifted = SHIFTS.map { blocks(image, x0, y0 + (it * image.sy).roundToInt(), w, h) }
+        val brightness = DoubleArray(GRID * GRID) { i ->
+            (299.0 * signature[i * 3] + 587.0 * signature[i * 3 + 1] + 114.0 * signature[i * 3 + 2]) / 1000
+        }
+        val mean = brightness.average()
+        val spread = sqrt(brightness.sumOf { (it - mean) * (it - mean) } / brightness.size)
+        return Cell(
+            column,
+            l.toDouble() / image.width,
+            top.toDouble() / image.height,
+            right.toDouble() / image.width,
+            bottom.toDouble() / image.height,
+            signature,
+            spread >= TEXTURE,
+            framed(image, l, right, top, bottom),
+            shifted
+        )
+    }
+
+    /** The average colour of [GRID]x[GRID] blocks of the box from ([x0], [y0]), [w] by [h] pixels. */
+    private fun blocks(image: Rows, x0: Int, y0: Int, w: Int, h: Int): IntArray {
         val signature = IntArray(GRID * GRID * 3)
-        val brightness = DoubleArray(GRID * GRID)
         for (by in 0 until GRID) {
             for (bx in 0 until GRID) {
                 var sr = 0L
@@ -359,7 +396,7 @@ object SkinScreens {
                 for (y in y0 + by * h / GRID until y0 + (by + 1) * h / GRID step 2) {
                     val row = image.row(y)
                     for (x in x0 + bx * w / GRID until x0 + (bx + 1) * w / GRID step 2) {
-                        val p = row[x]
+                        val p = row[x.coerceIn(0, image.width - 1)]
                         sr += r(p)
                         sg += g(p)
                         sb += b(p)
@@ -372,21 +409,9 @@ object SkinScreens {
                     signature[i * 3 + 1] = (sg / n).toInt()
                     signature[i * 3 + 2] = (sb / n).toInt()
                 }
-                brightness[i] = (299.0 * signature[i * 3] + 587.0 * signature[i * 3 + 1] + 114.0 * signature[i * 3 + 2]) / 1000
             }
         }
-        val mean = brightness.average()
-        val spread = sqrt(brightness.sumOf { (it - mean) * (it - mean) } / brightness.size)
-        return Cell(
-            column,
-            l.toDouble() / image.width,
-            top.toDouble() / image.height,
-            r.toDouble() / image.width,
-            bottom.toDouble() / image.height,
-            signature,
-            spread >= TEXTURE,
-            framed(image, l, r, top, bottom)
-        )
+        return signature
     }
 
     /** The chosen picture: cream down both its sides. */
