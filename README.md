@@ -1,4 +1,13 @@
-# AOV Mobile Collector — v0.13.72
+# AOV Mobile Collector — v0.13.73
+
+## v0.13.73: Trang phục tướng nhận được ô tối trên nền tối
+
+Ảnh người dùng gửi ngày 14/12/2026: lượt chạy dừng ở "Không thấy lưới trang phục (4 ô đã xem)", bấm Tiếp tục vẫn dừng lại ở đó.
+
+- **Nguyên nhân:** app chỉ dựa vào viền các ô ở cột trái để biết lưới nằm đâu, và một hàng chỉ được tính khi ô trái của nó rõ viền. Tướng này có trang phục tối (mũ giáp tối) nằm ở cột trái trên nền ảnh tối: viền đọc được 0.33, dưới ngưỡng 0.60, nên cả hàng biến mất. Kéo lưới thêm một hàng thì không còn ô trái nào đủ rõ (cao nhất 0.72, cần 0.78), nên app không thấy lưới nào.
+- **Sửa:** chỗ các hàng giờ lấy theo viền rõ nhất của cả hai cột, kể cả hàng bị mép hộp cắt vài điểm ảnh. Một hàng được tính khi một trong hai ô của nó rõ viền. Lưới xếp từ trái sang và không có chỗ trống, nên hàng nào có ô thì có ô trái, và mọi hàng nằm trên hàng thấp nhất có ô đều đủ hai ô. Ô phải của hàng thấp nhất chỉ được tính khi có chút viền (từ 0.25; chỗ trống đọc ra 0).
+- Trên lượt chạy aov-skin-v1 (105 ảnh), mọi ảnh vẫn đọc ra đúng những ô như trước.
+- Kiểm thử: hai ảnh của người dùng (đã che UID) `skin-dark-1.jpg`, `skin-dark-2.jpg`.
 
 ## v0.13.72: Trang phục tướng không còn kéo lưới mãi ở cuối lưới
 

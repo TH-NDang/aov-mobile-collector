@@ -53,9 +53,12 @@ object SkinScreens {
     /** Colour change across a picture's edge (sum of the three channels) that counts as an edge. */
     private const val EDGE = 40
 
-    /** A row's best edge score must reach [ANCHOR] to tell the grid; then a picture counts from [CELL]. */
+    /** The clearest outline of either column must reach [ANCHOR] to tell the grid; then a picture counts from [CELL]. */
     private const val ANCHOR = .78
     private const val CELL = .60
+
+    /** Some outline at the right place of the lowest row: a dark picture there, not an empty place (which reads 0). */
+    private const val FAINT = .25
 
     /**
      * The strip of effect icons: a dark see-through box (x 181–450, y 930–1018 of 2400x1080) that darkens what is
@@ -317,42 +320,73 @@ object SkinScreens {
     }
 
     /**
-     * The whole pictures of the grid, row by row from the top, left column first. The row with the clearest outline
-     * fixes where the rows are ([ROW_PITCH] apart); then each place of each whole row has a picture when its outline
-     * shows. None when no row's outline is clear: not the small-square view, or the effect list covers the grid.
+     * The whole pictures of the grid, row by row from the top, left column first. The clearest outline of either
+     * column fixes where the rows are ([ROW_PITCH] apart); then a whole row is there when one of its pictures shows.
+     * None when no outline is clear: not the small-square view, or the effect list covers the grid.
+     *
+     * A dark picture on dark art can show almost no outline (a dark helmet read 0.33 on the user's run of 14/12/2026,
+     * and the whole row was lost with it). The grid fills from the left and runs on without gaps, so a row that shows
+     * has its left picture, and every whole row above the lowest one that shows is full. The right place of the lowest
+     * row only counts with some outline ([FAINT]): an empty place reads 0.
      */
     private fun cells(image: Rows): List<Cell> {
         val first = image.y(BOX_TOP)
         val last = image.y(BOX_BOTTOM) - image.y(CELL_HEIGHT)
         if (last <= first) return emptyList()
-        val scores = DoubleArray(last - first + 1) { outline(image, 0, first + it) }
-        val best = scores.indices.maxByOrNull { scores[it] } ?: return emptyList()
-        if (scores[best] < ANCHOR) return emptyList()
-        val pitch = ROW_PITCH * image.height
         // The chosen picture's frame moves its clearest outline a few pixels: each picture is fitted on its own.
         val nudge = maxOf(4, (8 * image.sy).roundToInt())
-        val out = ArrayList<Cell>()
-        for (k in -3..3) {
-            val guess = (first + best + k * pitch).roundToInt()
+        // A row the box cuts by a few pixels still tells where the rows are.
+        val from = first - nudge
+        val scores = Array(2) { column -> DoubleArray(last - from + 1) { outline(image, column, from + it) } }
+
+        fun score(column: Int, top: Int) = scores[column][top - from]
+
+        fun both(top: Int) = maxOf(score(0, top), score(1, top))
+        val best = (from..last).maxByOrNull { both(it) } ?: return emptyList()
+        if (both(best) < ANCHOR) return emptyList()
+        val pitch = ROW_PITCH * image.height
+        val rows = (-3..3).mapNotNull { k ->
+            val guess = (best + k * pitch).roundToInt()
             // A whole row only: the box cuts the ones at its edges.
             val tops = (guess - nudge..guess + nudge).filter { it in first..last }
-            if (tops.isEmpty()) continue
-            val left = tops.maxByOrNull { scores[it - first] }!!
-            if (scores[left - first] < CELL) continue
-            val right = tops.map { it to outline(image, 1, it) }.maxByOrNull { it.second }!!
+            if (tops.isEmpty()) return@mapNotNull null
+            val left = tops.maxByOrNull { score(0, it) }!!
+            val right = tops.maxByOrNull { score(1, it) }!!
+            Row(guess, left, score(0, left), right, score(1, right))
+        }
+        val lowest = rows.indexOfLast { it.shows }
+        if (lowest < 0) return emptyList()
+        val out = ArrayList<Cell>()
+        for ((i, row) in rows.withIndex()) {
+            if (i > lowest) break
+            // Above the lowest row that shows, only a row the box holds whole: one cut at the top shows its own outline.
+            if (!row.shows && row.guess !in first..last) continue
+            val leftCell = if (row.leftScore >= CELL) cell(image, 0, row.left) else null
+            val rightCell = if (row.rightScore >= CELL) cell(image, 1, row.right) else null
             // Both pictures of a row share its top. The chosen one's frame pulls its own outline a few pixels off, and
-            // a picture read off by a few pixels gives other blocks: the row's top is the one of the picture not chosen.
-            val leftCell = cell(image, 0, left)
-            val rightCell = if (right.second >= CELL) cell(image, 1, right.first) else null
+            // a picture read off by a few pixels gives other blocks: the row's top is the one of the picture not
+            // chosen. A picture with no clear outline has no top of its own: it takes its neighbour's.
             val top = when {
-                rightCell == null || leftCell.chosen == rightCell.chosen -> null
-                leftCell.chosen -> right.first
-                else -> left
+                leftCell != null && rightCell != null -> when {
+                    leftCell.chosen == rightCell.chosen -> null
+                    leftCell.chosen -> row.right
+                    else -> row.left
+                }
+                leftCell != null -> row.left
+                rightCell != null -> row.right
+                else -> row.guess
             }
-            out += if (top != null && top != left) cell(image, 0, top) else leftCell
-            if (rightCell != null) out += if (top != null && top != right.first) cell(image, 1, top) else rightCell
+            out += if (leftCell != null && (top == null || top == row.left)) leftCell else cell(image, 0, top ?: row.left)
+            val full = i < lowest || rightCell != null || row.rightScore >= FAINT
+            if (!full) continue
+            out += if (rightCell != null && (top == null || top == row.right)) rightCell else cell(image, 1, top ?: row.right)
         }
         return out
+    }
+
+    /** One whole row's place: where the outline of each of its two pictures fits best, and how clearly. */
+    private class Row(val guess: Int, val left: Int, val leftScore: Double, val right: Int, val rightScore: Double) {
+        val shows get() = maxOf(leftScore, rightScore) >= CELL
     }
 
     private fun cell(image: Rows, column: Int, top: Int): Cell {

@@ -24,7 +24,9 @@ class SkinScreensTest {
      * button, not in its screenshots). From the user's run of 13/12/2026 (aov-skin-v1, UID blanked): [tall] Tel'Annas
      * Thứ nguyên vệ thần with its nine-line list over the tabs, [pick1] and [pick2] Marja's grid with the first and then
      * the second skin chosen; [alike] Mina at the end of her grid, two red-haired skins one under the other (14/12/2026,
-     * with this app's own "AOV" button). JPEG decoded by the JDK's ImageIO, reached by reflection as in [GameEntryTest].
+     * with this app's own "AOV" button). [dark1] and [dark2]: the user's screenshots of 14/12/2026 where the run stopped
+     * with "Không thấy lưới trang phục", the grid one row apart, a dark helmet on dark art in the left column (this
+     * app's panel over the right of the page, UID blanked). JPEG decoded by the JDK's ImageIO, reached by reflection as in [GameEntryTest].
      */
     private fun shot(name: String): Shot {
         System.setProperty("java.awt.headless", "true")
@@ -58,6 +60,8 @@ class SkinScreensTest {
     private val pick1 by lazy { shot("pick-1").page() }
     private val pick2 by lazy { shot("pick-2").page() }
     private val alike by lazy { shot("alike").page() }
+    private val dark1 by lazy { shot("dark-1").page() }
+    private val dark2 by lazy { shot("dark-2").page() }
 
     @Test fun twoSkinsThatLookAlikeStayTwo() {
         // Mina's two red-haired skins, one under the other in the right column, read 13 apart: two skins.
@@ -65,6 +69,25 @@ class SkinScreensTest {
         assertEquals(listOf(false, false, true, false), alike.cells.map { it.chosen })
         for (i in 0..3) for (j in 0..3) if (i != j) assertFalse("$i $j", alike.cells[i].same(alike.cells[j]))
         assertTrue(alike.cells[1].distanceTo(alike.cells[3]) > 10)
+    }
+
+    @Test fun aDarkPictureWithNoOutlineKeepsItsRow() {
+        // The dark helmet at the left of the second row shows almost no outline, the picture beside it does: the row
+        // is there with both pictures, at one top.
+        assertEquals(listOf(0, 1, 0, 1), dark1.cells.map { it.column })
+        assertEquals(listOf(false, true, false, false), dark1.cells.map { it.chosen })
+        assertEquals(dark1.cells[2].top, dark1.cells[3].top, 1e-9)
+        for (i in 0..3) for (j in 0..3) if (i != j) assertFalse("$i $j", dark1.cells[i].same(dark1.cells[j]))
+    }
+
+    @Test fun theRightColumnAloneCanTellTheGrid() {
+        // No left picture shows a clear outline; the right one of the top row, cut by the box by a few pixels, does.
+        assertEquals(listOf(0, 1, 0, 1), dark2.cells.map { it.column })
+        assertTrue(dark2.cells.all { it.loaded })
+        // One row further down the grid: its top row is the bottom row of the screenshot before.
+        assertTrue(dark1.cells[2].same(dark2.cells[0]))
+        assertTrue(dark1.cells[3].same(dark2.cells[1]))
+        for (i in 0..3) for (j in 0..3) if (i != j) assertFalse("$i $j", dark2.cells[i].same(dark2.cells[j]))
     }
 
     @Test fun aListLongEnoughToCoverTheTabsIsStillTheList() {
