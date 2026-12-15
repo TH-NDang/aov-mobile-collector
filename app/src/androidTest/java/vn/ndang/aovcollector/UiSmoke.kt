@@ -1726,7 +1726,8 @@ class UiSmoke : Instrumentation() {
             check(
                 picked.json.optString("collectionMode") == "pick" &&
                     BuiltInMacros.heroNames(picked.json) == listOf("Bolt Baron", "Qi") &&
-                    firstFind.getInt("hint") == 7
+                    firstFind.getBoolean("sweep") &&
+                    firstFind.getString("key") == "hero-001"
             ) { "Heroes by name chose ${picked.raw.take(400)}" }
             // The hero page open now, with its name typed.
             chooserClick()
