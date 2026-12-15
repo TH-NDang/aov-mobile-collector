@@ -35,7 +35,12 @@ data class CalibrationAction(
     val points: List<CalibrationPoint>,
     val relative: Boolean = false,
     val durationMs: Long = 100,
-    val holdMs: Long = 0
+    val holdMs: Long = 0,
+    /**
+     * Pressing it again cannot change the game, as holding a ring that only shows a panel while the finger is down:
+     * a press Android cancelled or refused goes back to the reader, which may press again, instead of stopping the run.
+     */
+    val repeatable: Boolean = false
 )
 
 /** Versioned, per-display calibration. Corrupt or incompatible records use fresh defaults. */

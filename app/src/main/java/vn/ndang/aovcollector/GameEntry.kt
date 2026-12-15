@@ -424,7 +424,10 @@ object GameScreens {
         val half = bg + .5 * lift
         val lit = bg + .35 * lift
         if (circle.count { it >= half } < .85 * circle.size || arms.any { it < half }) return null
-        if (percentile(gaps, .9) > lit || outside.count { it > lit } > .25 * outside.size) return null
+        // Art may show through the circle on one side: the AIC live popup puts its X over the "10" of "10 YEARS".
+        // Three of the four gaps between the arms stay dark.
+        val litGaps = (0 until 4).count { side -> (0 until 4).any { gaps[side * 4 + it] > lit } }
+        if (litGaps > 1 || outside.count { it > lit } > .25 * outside.size) return null
         return lift
     }
 

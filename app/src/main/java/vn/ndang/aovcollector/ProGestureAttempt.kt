@@ -1,5 +1,12 @@
 package vn.ndang.aovcollector
 
+/**
+ * Failures after which a [CalibrationAction.repeatable] press may simply be made again: Android cancelled it (a finger
+ * on the screen, a notification) or never took it. The user's run stood paused at hero 53 because one hold of the
+ * arcana ring was cancelled.
+ */
+internal val REPEATABLE_REASONS = setOf("android-cancelled", "android-rejected")
+
 /** Real Pro adapter path, separate from Android I/O so refusal/preview ordering is regression-tested. */
 internal class ProGestureAttempt(
     private val action: CalibrationAction,
@@ -21,9 +28,12 @@ internal class ProGestureAttempt(
         val completed: (Boolean) -> Unit = { ok ->
             if (!ok && alive()) {
                 val refused = rejection ?: GestureFailure("unknown-outcome", detail = "No per-attempt dispatch result available")
-                report(ProGestureDiagnostics.report(action, points, profile, refused))
-                // Finish first: the reader's generic false callback must not overwrite this cause.
-                finish(ProGestureDiagnostics.message(action, refused))
+                // A repeatable press: the touch layer has logged why, and the reader decides whether to press again.
+                if (!action.repeatable || refused.reason !in REPEATABLE_REASONS) {
+                    report(ProGestureDiagnostics.report(action, points, profile, refused))
+                    // Finish first: the reader's generic false callback must not overwrite this cause.
+                    finish(ProGestureDiagnostics.message(action, refused))
+                }
             }
             then(ok)
         }

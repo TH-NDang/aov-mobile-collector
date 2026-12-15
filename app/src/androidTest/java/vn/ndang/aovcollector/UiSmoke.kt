@@ -280,6 +280,32 @@ class UiSmoke : Instrumentation() {
             qi.recycle()
             File(targetContext.filesDir, "smoke").apply { mkdirs() }.resolve("ocr-qi.txt").writeText("$qiName\n" + qiLog.joinToString("\n"))
             check(qiName == "Qi") { "OCR read $qiName for Qi: ${qiLog.joinToString("; ")}" }
+            // The arcana panel shown while the level ring is held, cut from the user's Kil'Groth screenshot and put back
+            // where it stands on a 2400x1080 frame: its six summed stats must be read by the real OCR.
+            val arcanaFrame = Bitmap.createBitmap(2400, 1080, Bitmap.Config.ARGB_8888)
+            context.assets.open("pro-arcana-panel.jpg").use { BitmapFactory.decodeStream(it) }.let {
+                Canvas(arcanaFrame).apply { drawColor(Color.rgb(20, 24, 60)) }
+                    .drawBitmap(it, (ProArcanaPanel.LEFT * 2400).toFloat(), (ProArcanaPanel.TOP * 1080).toFloat(), null)
+                it.recycle()
+            }
+            val arcanaWords = GameText.proArcanaWords(arcanaFrame)
+            arcanaFrame.recycle()
+            val arcana = ProArcanaPanel.read(arcanaWords)
+            File(targetContext.filesDir, "smoke").apply { mkdirs() }.resolve("ocr-arcana.txt").writeText(
+                arcana.json().toString(2) + "\n" + arcanaWords.joinToString("\n") { "%.3f %.3f %s".format(it.x, it.y, it.text) }
+            )
+            val arcanaStats = arcana.stats.associate { it.key to it.value }
+            check(
+                arcana.title &&
+                    arcanaStats == mapOf(
+                        "physical-attack" to 6.0,
+                        "critical-chance" to 3.5,
+                        "armor-penetration" to 40.0,
+                        "critical-damage" to 11.5,
+                        "movement-speed" to 10.0,
+                        "attack-speed" to 15.0
+                    )
+            ) { "Arcana panel OCR read ${arcana.json()}" }
             // User regression: the popup is Arduin even though card OCR read "A Đấu sĩ".
             context.assets.open("chess-arduin-role-ocr.jpg").use { input ->
                 val shot = BitmapFactory.decodeStream(input)

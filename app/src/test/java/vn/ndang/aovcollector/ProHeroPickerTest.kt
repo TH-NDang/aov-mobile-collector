@@ -18,6 +18,9 @@ class ProHeroPickerTest {
         var all = true
         var readable = true
         var moveWorks = true
+
+        /** Drags down the list that leave it where it was, as two did at hero 31 on the user's phone. */
+        var ignoredNext = 0
         var selectionWorks = true
         var cancelled = false
 
@@ -119,6 +122,8 @@ class ProHeroPickerTest {
                 ) {
                     shortSlowDrags++
                     picker = false
+                } else if (action.id.endsWith("scroll.next") && ignoredNext > 0) {
+                    ignoredNext--
                 } else if (moveWorks) {
                     offset = (offset + ((action.points.first().y - action.points.last().y) * height).roundToInt()).coerceIn(0, maxOffset)
                 }
@@ -220,6 +225,22 @@ class ProHeroPickerTest {
         val f = Fixture(61).apply { moveWorks = false }
         assertTrue(f.run(40) is ProHeroPicker.Outcome.Failed)
         assertTrue(f.selected.isEmpty())
+    }
+
+    @Test fun aGridThatDoesNotScrollIsMeasuredAgainFromItsTop() {
+        val f = Fixture(128)
+        val memory = ProHeroPicker.Memory()
+        for (i in 0 until 30) assertEquals(ProHeroPicker.Outcome.Selected(i), f.run(i, memory))
+        // The game opened Chọn tướng at its top this time, with hero 31's row cut at the bottom, and the drags down
+        // left the grid where it was.
+        f.offset = 0
+        f.ignoredNext = 2
+        assertEquals(ProHeroPicker.Outcome.Selected(30), f.run(30, memory))
+        assertTrue(f.notes.any { it.contains("đo lại") })
+        // Once per pick: a grid that never moves still stops the run, and is never taken for the end.
+        val stuck = Fixture(128).apply { ignoredNext = 99 }
+        assertTrue(stuck.run(30) is ProHeroPicker.Outcome.Failed)
+        assertTrue(stuck.selected.isEmpty())
     }
 
     @Test fun traversesEveryCardInReadingOrderAndConfirmsShortLastRow() {

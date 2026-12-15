@@ -41,6 +41,9 @@ class ProSimpleReader(
         /** A screenshot read from pixels only, no OCR: its words are empty. */
         fun glance(then: (Look?) -> Unit) = look(then)
 
+        /** A screenshot whose words include the arcana panel and row read at twice the size ([ProArcanaPanel]). */
+        fun arcanaLook(then: (Look?) -> Unit) = look(then)
+
         fun calibrated(action: CalibrationAction, target: GameScreens.Word?, then: (Boolean) -> Unit)
 
         fun later(ms: Long, then: () -> Unit)
@@ -102,6 +105,30 @@ class ProSimpleReader(
             listOf(CalibrationPoint(.70, .30), CalibrationPoint(.70, .75)),
             relative = true,
             durationMs = 250
+        )
+
+        /**
+         * The finger on the arcana level ring of Chuẩn bị for [HOLD_MS]: the game shows "Đặc tính cơ bản Ngọc" while
+         * it stays down. Looked at [HOLD_LOOK_MS] after the press is asked (the panel hidden first, the press sent,
+         * the game's long press told), and once more [HOLD_RELOOK_MS] later, both before the finger lifts.
+         */
+        const val HOLD_MS = 2200L
+        const val HOLD_LOOK_MS = 1300L
+        const val HOLD_RELOOK_MS = 500L
+
+        /** After the finger lifts: the panel gone before Chuẩn bị is read again. */
+        const val AFTER_HOLD_MS = 600L
+
+        /** Presses of the ring per combo before going on without the panel; a press Android cancelled counts as one. */
+        const val HOLD_TRIES = 3
+
+        val ARCANA_HOLD = CalibrationAction(
+            "pro.v2.arcana.hold",
+            "Pro: giữ vòng số ngọc",
+            listOf(CalibrationPoint(ProArcanaPanel.RING_X, ProArcanaPanel.RING_Y)),
+            relative = true,
+            durationMs = HOLD_MS,
+            repeatable = true
         )
 
         /** A button the whole of which is in the list, clear of its clipped top and bottom edges. */
@@ -183,6 +210,17 @@ class ProSimpleReader(
             }
         }
         if (pixels) screen.glance(handle) else screen.look(handle)
+    }
+
+    private fun arcanaRead(then: (Look) -> Unit) {
+        if (!screen.alive || ended) return
+        screen.arcanaLook { l ->
+            when {
+                !screen.alive || ended -> l?.done(null)
+                l == null -> fail("Không đọc được màn hình Pro")
+                else -> then(l)
+            }
+        }
     }
 
     /** The buttons of a look: from their yellow when read so, else from the words. */
@@ -349,10 +387,15 @@ class ProSimpleReader(
             prepared(rank, 0) { applied ->
                 when {
                     applied != null -> {
-                        captured = rank + 1
-                        applied.keep("$captured") { ok ->
-                            if (!ok) return@keep fail("Không lưu được ảnh Pro $captured")
-                            if (save()) next()
+                        val n = rank + 1
+                        applied.keep("$n") { ok ->
+                            if (!ok) return@keep fail("Không lưu được ảnh Pro $n")
+                            // Counted once the arcana panel is taken too: a run cut between the two applies the
+                            // combo again and finds its first photo kept.
+                            arcana(n) {
+                                captured = n
+                                if (save()) next()
+                            }
                         }
                     }
                     tries < 1 -> {
@@ -445,6 +488,92 @@ class ProSimpleReader(
         total = rank
         state.put("lost", rank + 1)
         if (save()) restore()
+    }
+
+    /**
+     * Combo [n] applied and its photo kept: holds the arcana level ring so the game shows "Đặc tính cơ bản Ngọc", the
+     * stats the page's arcana add up to, keeps that screen as n-ngoc and what was read of it in the state's "arcana".
+     * The icons alone cannot tell apart arcana that share a picture; these sums can. A panel not seen in [HOLD_TRIES]
+     * presses (one Android cancelled counts) is logged and the run goes on; Chuẩn bị not back after the press stops
+     * the run.
+     */
+    private fun arcana(n: Int, tries: Int = 0, then: () -> Unit) {
+        screen.say("Pro: giữ vòng số ngọc của đề cử $n")
+        var lifted = false
+        var seen: ProArcanaPanel.Reading? = null
+        var looked = false
+
+        fun both() {
+            if (!lifted || !looked) return
+            later(AFTER_HOLD_MS) { back(n, seen, tries, 0, then) }
+        }
+
+        fun peek(again: Boolean): Unit = arcanaRead { l ->
+            val reading = ProArcanaPanel.read(l.words)
+            when {
+                reading.shown -> l.keep("$n-ngoc") { ok ->
+                    if (!ok) return@keep fail("Không lưu được ảnh ngọc của đề cử $n")
+                    seen = reading
+                    looked = true
+                    both()
+                }
+                !again -> {
+                    l.done(null)
+                    later(HOLD_RELOOK_MS) { peek(true) }
+                }
+                else -> {
+                    l.done(if (tries + 1 >= HOLD_TRIES) "ngoc-$n" else null)
+                    looked = true
+                    both()
+                }
+            }
+        }
+        screen.calibrated(ARCANA_HOLD, null) { ok ->
+            if (!screen.alive || ended) return@calibrated
+            // Only a press Android cut short comes back false with the run still going: the looks then find no
+            // panel, and the ring is pressed again like after a press that showed nothing.
+            if (!ok) screen.note("Pro: lần giữ vòng số ngọc của đề cử $n bị ngắt giữa chừng; xem lại màn rồi giữ lại")
+            lifted = true
+            both()
+        }
+        later(HOLD_LOOK_MS) { peek(false) }
+    }
+
+    /** After the ring is let go: Chuẩn bị in front again, the panel's reading kept, or the ring pressed once more. */
+    private fun back(n: Int, reading: ProArcanaPanel.Reading?, tries: Int, reads: Int, then: () -> Unit): Unit = look { l ->
+        when {
+            ProComboScreens.preparation(l.words) && !ProComboScreens.popup(l.words) -> {
+                l.done(null)
+                when {
+                    reading != null -> {
+                        val all = state.optJSONObject("arcana") ?: JSONObject().also { state.put("arcana", it) }
+                        all.put("$n", reading.json())
+                        val stats = reading.stats.joinToString(", ") { s ->
+                            "${s.name} +${if (s.value % 1.0 == 0.0) s.value.toInt().toString() else s.value.toString()}" +
+                                if (s.percent) "%" else ""
+                        }
+                        screen.note("Pro: ngọc của đề cử $n: ${stats.ifEmpty { "chưa đọc được chỉ số" }}")
+                        then()
+                    }
+                    tries + 1 < HOLD_TRIES -> {
+                        screen.note("Pro: giữ vòng số ngọc của đề cử $n mà chưa thấy bảng Đặc tính cơ bản Ngọc; giữ lại lần nữa")
+                        arcana(n, tries + 1, then)
+                    }
+                    else -> {
+                        screen.note("Pro: không thấy bảng Đặc tính cơ bản Ngọc của đề cử $n sau $HOLD_TRIES lần giữ; bỏ qua ảnh ngọc")
+                        then()
+                    }
+                }
+            }
+            reads < 2 -> {
+                l.done(null)
+                later { back(n, reading, tries, reads + 1, then) }
+            }
+            else -> {
+                l.done("sau-ngoc-$n")
+                fail("Sau khi giữ vòng số ngọc của đề cử $n, game không còn ở màn Chuẩn bị; mở lại Chuẩn bị rồi bấm Tiếp tục")
+            }
+        }
     }
 
     /** The hero keeps the first recommendation, as before the run: Dùng combo 1 again, without a photo. */
