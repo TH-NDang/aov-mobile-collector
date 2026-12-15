@@ -28,7 +28,9 @@ object RunSessions {
      */
     class Part(val number: Int, val start: Long, val from: Long, val to: Long, val folders: List<File>, val loose: List<File>) {
         val photos: Int by lazy { folders.sumOf { dir -> dir.walkTopDown().count { GamePhotoImport.isImage(it) } } + loose.size }
-        val bytes: Long by lazy { (folders.flatMap { dir -> dir.walkTopDown().filter { it.isFile }.toList() } + loose).sumOf { it.length() } }
+        val bytes: Long by lazy {
+            (folders.flatMap { dir -> dir.walkTopDown().filter { it.isFile }.toList() } + loose).sumOf { it.length() }
+        }
 
         /** Whether [file], a top folder or loose picture of the run, is in this part. */
         fun has(file: File) = file in folders || file in loose
@@ -118,7 +120,8 @@ object RunSessions {
                 child.isDirectory && child.name == GameEntry.TRACE_DIR -> {}
                 child.isDirectory -> {
                     val files = child.walkTopDown().filter { it.isFile && CaptureExports.include(it) }.toList()
-                    val newest = (files.filter { GamePhotoImport.isImage(it) }.ifEmpty { files }).maxOfOrNull { it.lastModified() } ?: continue
+                    val newest =
+                        (files.filter { GamePhotoImport.isImage(it) }.ifEmpty { files }).maxOfOrNull { it.lastModified() } ?: continue
                     take(going(newest), child, newest)
                 }
                 GamePhotoImport.isImage(child) -> take(going(child.lastModified()), child, child.lastModified())
@@ -145,17 +148,15 @@ object RunSessions {
     }
 
     /** The run's own records, which every part brings along: files at its top and in its way-into-the-game folder. */
-    fun records(run: File): List<File> =
-        (run.listFiles().orEmpty().toList() + File(run, GameEntry.TRACE_DIR).listFiles().orEmpty())
-            .filter { it.isFile && !GamePhotoImport.isImage(it) && CaptureExports.include(it) }
+    fun records(run: File): List<File> = (run.listFiles().orEmpty().toList() + File(run, GameEntry.TRACE_DIR).listFiles().orEmpty())
+        .filter { it.isFile && !GamePhotoImport.isImage(it) && CaptureExports.include(it) }
 
     /** Every file to export for [chosen] parts of [run]: their folders whole, their loose pictures, and the run's records. */
-    fun files(run: File, chosen: List<Part>): List<File> =
-        (
-            records(run) + chosen.flatMap { part ->
-                part.folders.flatMap { dir -> dir.walkTopDown().filter { it.isFile }.toList() } + part.loose
-            }
-            ).filter(CaptureExports::include).distinctBy { it.path }
+    fun files(run: File, chosen: List<Part>): List<File> = (
+        records(run) + chosen.flatMap { part ->
+            part.folders.flatMap { dir -> dir.walkTopDown().filter { it.isFile }.toList() } + part.loose
+        }
+        ).filter(CaptureExports::include).distinctBy { it.path }
 
     /** A ZIP name for [chosen] parts of [run], for example "aov-pro-builds-20261212-005804-877-lan-2-3.zip". */
     fun zipName(run: File, chosen: List<Part>) = "aov-" + run.name + "-lan-" + chosen.map { it.number }.sorted().joinToString("-") + ".zip"

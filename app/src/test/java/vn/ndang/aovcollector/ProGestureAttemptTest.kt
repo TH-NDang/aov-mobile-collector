@@ -79,6 +79,7 @@ class ProGestureAttemptTest {
 
     @Test fun aRepeatablePressAndroidCancelledGoesBackToTheReader() {
         val hold = ProSimpleReader.ARCANA_HOLD
+
         fun attempt(action: CalibrationAction, reason: String): Pair<List<String>, Boolean?> {
             val finished = mutableListOf<String>()
             var answer: Boolean? = null
