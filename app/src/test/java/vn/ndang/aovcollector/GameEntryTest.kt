@@ -141,7 +141,21 @@ class GameEntryTest {
 
     @Test fun noCloseButtonIsSeenOutsidePopups() {
         // Searched on its own, without the earlier checks that come first in read().
-        for (name in listOf("splash", "logo", "loading", "lobby", "lobby-clear", "hero-list", "lobby-new", "login", "reward-stars", "reward-match", "reward-skins", "garena-form")) {
+        val names = listOf(
+            "splash",
+            "logo",
+            "loading",
+            "lobby",
+            "lobby-clear",
+            "hero-list",
+            "lobby-new",
+            "login",
+            "reward-stars",
+            "reward-match",
+            "reward-skins",
+            "garena-form"
+        )
+        for (name in names) {
             assertNull(
                 name,
                 screen(name).close()

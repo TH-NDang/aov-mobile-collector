@@ -66,9 +66,6 @@
     <file name="app/src/test/java/vn/ndang/aovcollector/ChessWikiTest.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
     </file>
-    <file name="app/src/test/java/vn/ndang/aovcollector/GameEntryTest.kt">
-        <error line="142" column="141" source="standard:max-line-length" />
-    </file>
     <file name="app/src/test/java/vn/ndang/aovcollector/GamePhotoCleanupTest.kt">
         <error line="9" column="1" source="standard:no-wildcard-imports" />
     </file>
