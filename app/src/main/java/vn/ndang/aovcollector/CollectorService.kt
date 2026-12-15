@@ -613,6 +613,7 @@ class CollectorService : AccessibilityService() {
         if (m.json.optString("collectionMode") == "board") return "Chiến khu · ${clock(elapsed())}" + left(m)
         if (m.json.optString("collectionMode") == "pro-builds") return "Đề cử Pro · ${photosTaken(m)} ảnh · ${clock(elapsed())}"
         if (m.json.optString("collectionMode") == "chess") return "Cờ Liên Quân · ${photosTaken(m)} ảnh · ${clock(elapsed())}"
+        if (m.json.optString("collectionMode") == "items") return "Trang bị · ${photosTaken(m)} ảnh · ${clock(elapsed())}"
         val head = if (all) {
             "Tướng ${minOf(
                 target,
@@ -1534,7 +1535,9 @@ class CollectorService : AccessibilityService() {
         choose?.isEnabled = !isWorking
         choose?.alpha = if (isWorking) .45f else 1f
         // Chess discovers heroes while scrolling; macro step count is not collection progress.
-        val unknownChessTotal = m != null && m.json.optString("collectionMode") in setOf("chess", "pro-builds") && step < m.steps.length()
+        val unknownChessTotal = m != null &&
+            m.json.optString("collectionMode") in setOf("chess", "pro-builds", "items") &&
+            step < m.steps.length()
         progress?.isIndeterminate = unknownChessTotal && running
         progress?.visibility = if (unknownChessTotal && !running) View.GONE else View.VISIBLE
         progress?.progress = if (unknownChessTotal) {
@@ -1699,6 +1702,7 @@ class CollectorService : AccessibilityService() {
                 "Chiến khu" to "Bảng xếp hạng người chơi của từng tướng",
                 "Cờ Liên Quân · Bách khoa" to "Chọn từng mục, tab, chi tiết; cuộn hết trang và lưu theo thư mục",
                 "Đề cử Pro · Combo tướng" to "Tất cả tướng · tối đa 5 combo · kết thúc giữ top 1",
+                "Trang bị" to "Từng món của mỗi tab cửa hàng · mô tả dài, Chi tiết đồ",
                 "Sự kiện · Mã mời nhiều tài khoản" to
                     "Tài khoản Garena riêng, không UID/UUID · chọn sự kiện (Thập kỷ chung sức, Ủy Thác của Shuna…)"
             ) +
@@ -1772,7 +1776,8 @@ class CollectorService : AccessibilityService() {
                     3 -> boardForm()
                     4 -> chessForm()
                     5 -> proBuildsForm()
-                    6 -> EventInviteDialog(this@CollectorService) { raw -> selectMacro(raw) }.show()
+                    6 -> itemsForm()
+                    7 -> EventInviteDialog(this@CollectorService) { raw -> selectMacro(raw) }.show()
                     else -> selectMacro(saved[i - TaskIcons.builtInModes.size].raw)
                 }
             }
@@ -2316,6 +2321,98 @@ class CollectorService : AccessibilityService() {
                         checkAccount.isChecked && checkAccount.isEnabled,
                         traceEntry.isChecked,
                         combos
+                    )
+                )
+            ) {
+                dialog.dismiss()
+            }
+        }
+    }
+
+    /**
+     * The shop's items, "Trang bị" ([ItemReader]): which tabs, whether a long text is dragged for the rest, whether
+     * "Chi tiết đồ" of each item is opened.
+     */
+    private fun itemsForm() {
+        val c = themed()
+        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
+        body.addView(
+            Ui.text(
+                c,
+                "Từ sảnh, app vào Trang bị → Chuẩn bị (tướng nào cũng được) → > ở hàng Trang bị, rồi chọn lần lượt từng món của các tab đã chọn và chụp: mô tả (kéo xem hết nếu dài) và Chi tiết đồ. Ở Phụ trợ, cột 3 được chụp theo từng món cột 2. App không bấm ✓, không đổi bộ trang bị.",
+                14f
+            )
+        )
+        val estimate = Ui.text(c, "", 13f, Ui.ink, true).also { body.addView(it) }
+
+        fun check(text: String, on: Boolean) = CheckBox(c).apply {
+            this.text = text
+            textSize = 14f
+            isChecked = on
+        }
+        // Every tab unless chosen otherwise last time.
+        val saved = uiPrefs.getString("itemTabs", null)?.split(',')?.toSet()
+        body.addView(Ui.section(c, "Tab"))
+        val tabs = ItemScreens.TABS.map { t -> check(t.label, saved == null || t.slug in saved).also { body.addView(it) } }
+
+        fun chosen() = ItemScreens.TABS.filterIndexed { i, _ -> tabs[i].isChecked }.map { it.slug }
+
+        fun option(text: String, key: String, default: Boolean = false) = check(text, uiPrefs.getBoolean(key, default)).also {
+            body.addView(it)
+        }
+        body.addView(Ui.section(c, "Mỗi món"))
+        val text = option("Kéo xem hết mô tả dài (thêm ảnh mỗi lần kéo)", "itemText", true)
+        val details = option("Mở Chi tiết đồ (và kéo ngang hàng trang bị hình thành)", "itemDetails", true)
+        body.addView(Ui.section(c, "Vào game"))
+        val openGame = option("Tự vào sảnh an toàn, kiểm tra UID và chỉ xử lý popup đang hiện", "itemOpenGame")
+        val checkAccount = option("Kiểm tra UID · chọn tài khoản khi bấm Chạy", "checkAccount")
+        // Entry and account verification are common policy, not per-task bypass switches.
+        openGame.isChecked = true
+        openGame.visibility = View.GONE
+        checkAccount.isChecked = true
+        checkAccount.visibility = View.GONE
+        accountHelp(c, body)
+        val traceEntry = option("Lưu ảnh từng bước vào game để xem lại (menu ⋮ của lượt)", "traceEntry", true)
+
+        fun updateEstimate() {
+            val n = chosen().size
+            if (n == 0) {
+                estimate.text = "Chọn ít nhất một tab."
+                estimate.setTextColor(Ui.danger)
+                return
+            }
+            val options = ItemReader.Options(text.isChecked, details.isChecked)
+            val items = ItemReader.TYPICAL * n / ItemScreens.TABS.size
+            val seconds = items * ItemReader.seconds(options) + (RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0) + 20
+            val photos = ItemReader.photos(n, options)
+            val need = photos * 900_000L
+            estimate.text =
+                "Ước tính: $n/${ItemScreens.TABS.size} tab · khoảng $items món, $photos ảnh · khoảng ${Format.duration(seconds.toLong())}" +
+                "\nCần khoảng ${Format.size(need)} · máy còn trống ${Format.size(filesDir.usableSpace)}"
+            estimate.setTextColor(Ui.ink)
+        }
+        updateEstimate()
+        (tabs + text + details).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
+        val dialog = AlertDialog.Builder(c).setTitle("Trang bị").setView(ScrollView(c).apply { addView(body) })
+            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
+        display(dialog)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val slugs = chosen()
+            if (slugs.isEmpty()) {
+                status("Chọn ít nhất một tab")
+                return@setOnClickListener
+            }
+            uiPrefs.edit().putBoolean("itemOpenGame", openGame.isChecked).putBoolean("checkAccount", checkAccount.isChecked)
+                .putBoolean("traceEntry", traceEntry.isChecked).putBoolean("itemText", text.isChecked)
+                .putBoolean("itemDetails", details.isChecked).putString("itemTabs", slugs.joinToString(",")).apply()
+            if (selectMacro(
+                    BuiltInMacros.items(
+                        openGame.isChecked,
+                        checkAccount.isChecked,
+                        traceEntry.isChecked,
+                        slugs,
+                        text.isChecked,
+                        details.isChecked
                     )
                 )
             ) {
@@ -4593,7 +4690,7 @@ class CollectorService : AccessibilityService() {
         try {
             val m = readMacro()
             val mode = m.json.optString("collectionMode")
-            if (mode !in setOf("single", "all", "pick", "ranking", "board", "chess", "pro-builds", "event-invite") ||
+            if (mode !in setOf("single", "all", "pick", "ranking", "board", "chess", "pro-builds", "items", "event-invite") ||
                 m.json.optInt("builtinVersion", 1) == BuiltInMacros.VERSION
             ) {
                 return
@@ -4612,6 +4709,18 @@ class CollectorService : AccessibilityService() {
                 MacroStore.current(this).writeText(BuiltInMacros.proBuilds(combos = BuiltInMacros.proCombos(m.json)))
             } else if (mode == "chess") {
                 MacroStore.current(this).writeText(BuiltInMacros.chess(BuiltInMacros.chessOptions(m.json)))
+            } else if (mode == "items") {
+                val options = BuiltInMacros.itemOptions(m.json)
+                MacroStore.current(this).writeText(
+                    BuiltInMacros.items(
+                        m.json.optBoolean("openGame"),
+                        m.json.optBoolean("checkAccount"),
+                        m.json.optBoolean("traceEntry", true),
+                        BuiltInMacros.itemTabs(m.json).map { ItemScreens.TABS[it].slug },
+                        options.text,
+                        options.details
+                    )
+                )
             } else if (mode ==
                 "board"
             ) {
@@ -4982,6 +5091,8 @@ class CollectorService : AccessibilityService() {
                 "ranking" -> 2_700_000L
                 "board" -> 43_200_000L
                 "chess" -> 43_200_000L
+                // Some 120 items, ten seconds or more each with their windows.
+                "items" -> 14_400_000L
                 "pro-builds" -> 43_200_000L
                 "event-invite" -> 43_200_000L
                 else -> 10000L
@@ -5002,7 +5113,7 @@ class CollectorService : AccessibilityService() {
             handler.postDelayed({ checkTimeout() }, limit)
             // Its callbacks see the step finished and stop; a tap already sent still lands.
             if (type in
-                setOf("enter", "skills", "skins", "ranking", "board", "chess", "pro-builds", "event-invite", "find")
+                setOf("enter", "skills", "skins", "ranking", "board", "chess", "pro-builds", "items", "event-invite", "find")
             ) {
                 cancelStep =
                     {
@@ -5134,6 +5245,16 @@ class CollectorService : AccessibilityService() {
                             done(true)
                         }
                         is SkillReader.Outcome.Failed -> done(false, outcome.reason)
+                    }
+                }
+                "items" -> items(s, { !finished && token == generation }) { outcome ->
+                    if (finished || token != generation) return@items
+                    when (outcome) {
+                        is ItemReader.Outcome.Done -> {
+                            note("Trang bị: ${outcome.summary}")
+                            done(true)
+                        }
+                        is ItemReader.Outcome.Failed -> done(false, outcome.reason)
                     }
                 }
                 "skins" -> skins(s, { !finished && token == generation }) { outcome ->
@@ -5461,6 +5582,27 @@ class CollectorService : AccessibilityService() {
         )
         if (holdMs <= 0) return listOf(GestureDescription.Builder().addStroke(move).build())
         val hold = move.continueStroke(Path().apply { moveTo(px, y1) }, 0, holdMs, false)
+        return listOf(GestureDescription.Builder().addStroke(move).build(), GestureDescription.Builder().addStroke(hold).build())
+    }
+
+    /** A drag between two points given as screen fractions, in any direction; with [holdMs] the finger rests at the end. */
+    private fun stroke(x: Double, y: Double, toX: Double, toY: Double, moveMs: Long, holdMs: Long): List<GestureDescription> {
+        val b = screen()
+        val x0 = (x * (b.width() - 1)).toFloat()
+        val y0 = (y * (b.height() - 1)).toFloat()
+        val x1 = (toX * (b.width() - 1)).toFloat()
+        val y1 = (toY * (b.height() - 1)).toFloat()
+        val move = GestureDescription.StrokeDescription(
+            Path().apply {
+                moveTo(x0, y0)
+                lineTo(x1, y1)
+            },
+            0,
+            moveMs,
+            holdMs > 0
+        )
+        if (holdMs <= 0) return listOf(GestureDescription.Builder().addStroke(move).build())
+        val hold = move.continueStroke(Path().apply { moveTo(x1, y1) }, 0, holdMs, false)
         return listOf(GestureDescription.Builder().addStroke(move).build(), GestureDescription.Builder().addStroke(hold).build())
     }
 
@@ -6006,6 +6148,120 @@ class CollectorService : AccessibilityService() {
     }
 
     /**
+     * Runs an [ItemReader] from the lobby, Chuẩn bị or the shop: every item of the step's tabs, as 0002-cong-01,
+     * 0002-cong-01-mo-ta-2, 0002-cong-01-chi-tiet…, and what was read of each (name, lines, the middle item it was
+     * taken with) in the run's trang-bi.json under the step. Tabs already complete in this run are passed by.
+     */
+    private fun items(s: JSONObject, alive: () -> Boolean, finish: (ItemReader.Outcome) -> Unit) {
+        val dryRun = teaching
+        val adapterRun = runId
+        val stamp = "%04d".format(index + 1)
+        val record = if (dryRun) null else StepProgress(File(filesDir, "captures/$adapterRun/trang-bi.json"))
+        val stored = record?.read(stamp)?.optJSONObject("tabs")
+        val tabsData = JSONObject()
+        ItemScreens.TABS.forEach { t -> stored?.optJSONObject(t.slug)?.let { tabsData.put(t.slug, it) } }
+        val wanted = BuiltInMacros.itemTabs(s)
+        val left = wanted.filterNot { tabsData.optJSONObject(ItemScreens.TABS[it].slug)?.optBoolean("complete") == true }
+        if (left.size < wanted.size) note("Trang bị: tiếp tục, đã xong ${wanted.size - left.size}/${wanted.size} tab")
+        if (left.isEmpty()) return finish(ItemReader.Outcome.Done(0, 0))
+
+        fun write() {
+            val data = JSONObject().put("step", stamp).put("tabs", tabsData)
+            io.execute {
+                if (record?.write(stamp, data) == false) handler.post { note("Không ghi được trang-bi.json; ảnh vẫn được lưu") }
+            }
+        }
+        val screen = object : ItemReader.Screen {
+            override val alive get() = alive()
+
+            override fun look(text: ItemReader.Text, then: (ItemReader.Look?) -> Unit) {
+                if (filesDir.usableSpace < 30L * 1024 * 1024) {
+                    note("Không đủ dung lượng trống để chụp")
+                    return then(null)
+                }
+                grab(fast = text == ItemReader.Text.NONE) { b ->
+                    if (b == null) return@grab then(null)
+                    try {
+                        io.execute {
+                            val read = try {
+                                val rows = { y: Int, line: IntArray -> b.getPixels(line, 0, b.width, 0, y, b.width, 1) }
+                                val page = ItemScreens.read(b.width, b.height, rows)
+                                val words = if (text == ItemReader.Text.PAGE) GameText.itemWords(b) else emptyList()
+                                page to words
+                            } catch (e: Throwable) {
+                                CrashLog.record(this@CollectorService, "Không đọc được màn trang bị", e)
+                                null
+                            }
+                            handler.post {
+                                if (read == null) {
+                                    b.recycle()
+                                    then(null)
+                                } else {
+                                    then(object : ItemReader.Look {
+                                        override val page = read.first
+                                        override val words = read.second
+                                        private var consumed = false
+
+                                        override fun done(keep: String?) {
+                                            if (consumed) return
+                                            consumed = true
+                                            if (keep != null) readerStore(b, adapterRun, dryRun, alive, "$stamp-$keep") {} else b.recycle()
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        b.recycle()
+                        then(null)
+                    }
+                }
+            }
+
+            override fun tap(x: Double, y: Double, then: (Boolean) -> Unit) {
+                touchGame(tapAt(x, y), true, then)
+            }
+
+            override fun drag(x: Double, y: Double, toX: Double, toY: Double, fling: Boolean, then: (Boolean) -> Unit) {
+                // A slow drag that rests before lifting moves the list by the drag and no more.
+                touchGame(stroke(x, y, toX, toY, if (fling) 160 else 600, if (fling) 0 else 350), false, then)
+            }
+
+            override fun later(ms: Long, then: () -> Unit) {
+                handler.postDelayed(then, ms)
+            }
+
+            override fun note(text: String) {
+                if (alive()) this@CollectorService.note(text)
+            }
+
+            override fun item(item: ItemReader.Item) {
+                if (!alive()) return
+                val slug = ItemScreens.TABS[item.tab].slug
+                // A tab cut part way starts again from its top: its first item begins a new list.
+                val tab = tabsData.optJSONObject(slug)?.takeIf { item.number > 1 }
+                    ?: JSONObject().put("complete", false).put("items", org.json.JSONArray()).also { tabsData.put(slug, it) }
+                tab.getJSONArray("items").put(
+                    JSONObject().put("number", item.number).put("column", item.column + 1)
+                        .put("middle", item.middle ?: JSONObject.NULL).put("name", item.name)
+                        .put("lines", org.json.JSONArray(item.lines))
+                        .put("photos", org.json.JSONArray(item.photos.map { "$stamp-$it" }))
+                )
+                write()
+            }
+
+            override fun tabDone(tab: Int) {
+                if (!alive()) return
+                val slug = ItemScreens.TABS[tab].slug
+                val data = tabsData.optJSONObject(slug) ?: JSONObject().put("items", org.json.JSONArray()).also { tabsData.put(slug, it) }
+                data.put("complete", true)
+                write()
+            }
+        }
+        ItemReader(left, BuiltInMacros.itemOptions(s), screen, finish).start()
+    }
+
+    /**
      * Runs a [RankingReader]: from the lobby to the hero statistics, photographing both tables for each kind of
      * match. The words of each screen come from its accessibility tree (the web pages have one) and from ML Kit.
      */
@@ -6362,6 +6618,9 @@ class CollectorService : AccessibilityService() {
         !m.photosVary || runId.isEmpty() -> m.photoSteps.size
         m.json.optString("collectionMode") == "event-invite" -> File(filesDir, "captures/$runId").walk().count {
             it.isFile && it.extension == "png" && it.name.startsWith("event-")
+        }
+        m.json.optString("collectionMode") == "items" -> File(filesDir, "captures/$runId").walk().count { f ->
+            f.isFile && f.extension == "png" && ItemScreens.TABS.any { f.name.matches(Regex("\\d{4}-${it.slug}-\\d.*")) }
         }
         m.json.optString("collectionMode") == "pro-builds" -> File(filesDir, "captures/$runId").walk().count {
             it.isFile && it.extension == "png" && (it.name.contains("-top-") || it.name.endsWith("-empty-pro-list.png"))
@@ -6854,6 +7113,11 @@ class CollectorService : AccessibilityService() {
         // Each table of the hero statistics in a folder of its own.
         if (folder != "manual" && m.json.optString("collectionMode") == "ranking") {
             return RankScreens.COMBOS.firstOrNull { name.contains("-${it.slug}-") }?.let { File(base, it.slug).apply { mkdirs() } } ?: base
+        }
+        // Each shop tab in a folder of its own: 0002-cong-01, 0002-phu-tro-03-chi-tiet…
+        if (folder != "manual" && m.json.optString("collectionMode") == "items") {
+            return ItemScreens.TABS.firstOrNull { name.matches(Regex("\\d{4}-${it.slug}-\\d.*")) }
+                ?.let { File(base, it.slug).apply { mkdirs() } } ?: base
         }
         if (folder != "manual" && m.json.optString("collectionMode") == "chess") {
             ChessCaptureFiles.directoryParts(name)?.let { dirs ->

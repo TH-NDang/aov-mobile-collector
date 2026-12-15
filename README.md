@@ -1,4 +1,17 @@
-# AOV Mobile Collector — v0.13.73
+# AOV Mobile Collector — v0.13.74
+
+## v0.13.74: Trang bị: chụp từng món của cửa hàng
+
+Yêu cầu người dùng ngày 14/12/2026, kèm 8 ảnh (Chuẩn bị, tab Công, Chi tiết đồ, Phụ trợ). Mục mới **Trang bị** trong Chọn macro.
+
+- **Đường vào:** app vào sảnh và kiểm tra UID như các tác vụ khác, bấm Trang bị ở sảnh để mở Chuẩn bị (tướng nào cũng được), rồi bấm > ở hàng Trang bị. Thấy Chuẩn bị hay cửa hàng sẵn trước mặt thì đi tiếp từ đó.
+- **Mỗi tab** đã chọn (Công, Phép, Thủ, Tốc chạy, Đi rừng, Phụ trợ): app đi hết cột 1 từ trên xuống, rồi cột 2, rồi cột 3, kéo danh sách khi cần. Món đã chụp được nhận ra bằng hình biểu tượng, không theo chỗ đứng, nên danh sách trôi cũng không chụp trùng. Một cột hết khi thấy chỗ trống dưới món cuối, hoặc kéo mà danh sách không đi nữa.
+- **Phụ trợ:** sau mỗi món cột 2, nếu cột 3 hiện món chưa chụp thì app chụp cột 3 ngay, rồi mới sang món cột 2 sau. Vậy mỗi món cột 2 có bộ cột 3 riêng; ở các tab khác cột 3 chỉ được chụp một lần.
+- **Mỗi món:** chạm món, chờ bảng bên phải đổi tên rồi chụp. Mô tả dài thì kéo bảng lên, mỗi lần chữ còn chạy là thêm một ảnh, xong kéo về. Rồi mở Chi tiết đồ, chụp, kéo ngang hàng trang bị hình thành khi hàng đầy (món cột 1, 2), rồi đóng cửa sổ. App không bấm ✓, Hệ thống đề xuất hay các ô trang bị ở trên, nên bộ trang bị đang lưu không đổi.
+- **Ảnh:** mỗi tab một thư mục, tên theo tab và số thứ tự món: `0002-cong-01`, `0002-cong-01-mo-ta-2`, `0002-cong-01-chi-tiet`, `0002-cong-01-chi-tiet-2`… Tên món, các dòng mô tả đọc được và món cột 2 đi kèm (Phụ trợ) được ghi vào `trang-bi.json` của lượt.
+- **Tiếp tục:** như Cờ Liên Quân, app cần thấy sảnh (có UID) để kiểm tra tài khoản, nên quay về sảnh rồi bấm Tiếp tục. Tab đã xong không chụp lại; tab đang dở chụp lại từ đầu tab, cùng tên ảnh.
+- Tùy chọn: chọn tab; tắt "Kéo xem hết mô tả dài" hoặc "Mở Chi tiết đồ" để chạy nhanh hơn.
+- Kiểm thử: 8 ảnh của người dùng (đã che UID) `item-*.jpg` cho phần nhận màn hình; một cửa hàng giả lập cho cả luồng (cột dài, Phụ trợ, mô tả dài, hàng hình thành, danh sách tự trôi). Chưa chạy trên game thật.
 
 ## v0.13.73: Trang phục tướng nhận được ô tối trên nền tối
 

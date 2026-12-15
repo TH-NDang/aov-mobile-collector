@@ -243,6 +243,7 @@ object MacroStore {
         "ranking" -> "Thống kê tướng"
         "board" -> "Chiến khu"
         "chess" -> "Cờ Liên Quân · Bách khoa"
+        "items" -> "Trang bị"
         "event-invite" -> "Sự kiện · Nhập mã nhiều tài khoản"
         else -> m.name // Imported macro: show its real name, not the generic "Macro đã nhập".
     }
@@ -265,6 +266,13 @@ object MacroStore {
         "ranking" -> "Bảng xếp hạng tướng · ${BuiltInMacros.rankCombos(m.json).size}/${RankScreens.COMBOS.size} bảng" +
             (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
         "event-invite" -> "${m.json.optInt("accountCount",0)} tài khoản riêng · ${BuiltInMacros.eventRecipe(m.json).label}"
+        "items" -> BuiltInMacros.itemOptions(m.json).let { o ->
+            BuiltInMacros.itemTabs(m.json).let { tabs ->
+                if (tabs.size == ItemScreens.TABS.size) "Cả ${tabs.size} tab" else tabs.joinToString(", ") { ItemScreens.TABS[it].label }
+            } +
+                (if (o.text) " · kéo hết mô tả dài" else "") + (if (o.details) " · Chi tiết đồ" else "") +
+                (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
+        }
         "chess" -> "${m.json.optJSONArray("chessTopics")?.length() ?: 0} tab đã chọn · luôn chụp đến cuối" +
             (m.json.optJSONArray("chessNativeGroups")?.length()?.let { if (it > 0) " · tải $it nhóm ảnh gốc" else "" } ?: "") +
             (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
@@ -306,6 +314,14 @@ object MacroStore {
         "Từ sảnh Liên Quân, tự đăng xuất/đăng nhập từng tài khoản sự kiện; vào Sự kiện → ${BuiltInMacros.eventRecipe(
             m.json
         ).label}, làm sạch và nhập mã, ghi kết quả thực nhận."
+    } else if (m.json.optString("collectionMode") == "items") {
+        (
+            if (m.json.optBoolean("openGame")) {
+                "Bấm Chạy: app tự vào sảnh rồi Trang bị → Chuẩn bị → > ở hàng Trang bị."
+            } else {
+                "Mở sảnh, Chuẩn bị của một tướng hoặc trang Trang bị rồi bấm Chạy."
+            }
+            )
     } else if (m.json.optString("collectionMode") == "chess") {
         (
             if (m.json.optBoolean("openGame")) {

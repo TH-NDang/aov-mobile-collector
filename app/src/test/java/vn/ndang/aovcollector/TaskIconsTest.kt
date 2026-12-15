@@ -5,8 +5,8 @@ import org.junit.Test
 
 class TaskIconsTest {
     @Test fun pickerOrderMatchesExistingActionsAndHasDistinctIcons() {
-        assertEquals(listOf("all", "skins", "ranking", "board", "chess", "pro-builds", "event-invite"), TaskIcons.builtInModes)
-        assertEquals(7, TaskIcons.builtInModes.map(TaskIcons::drawable).toSet().size)
+        assertEquals(listOf("all", "skins", "ranking", "board", "chess", "pro-builds", "items", "event-invite"), TaskIcons.builtInModes)
+        assertEquals(8, TaskIcons.builtInModes.map(TaskIcons::drawable).toSet().size)
     }
 
     @Test fun heroCollectionModesShareIconAndUnknownMacrosHaveFallback() {
