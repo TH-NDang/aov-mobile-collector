@@ -197,6 +197,13 @@ class MainActivity : Activity() {
         val m = meta(file)
         if (File(file, "hero.json").exists()) return m.optString("name", "Chưa rõ tên")
         if (m.optString("label").isNotBlank()) return m.optString("label")
+        if (m.optBoolean("skins") && m.optString("collectionMode") in setOf("single", "all", "pick")) {
+            return "Trang phục · " + when (m.optString("collectionMode")) {
+                "single" -> m.optString("heroName").takeIf { it.isNotBlank() && it != "Chưa đặt tên" } ?: "Tướng đang mở"
+                "all" -> "Danh sách tướng"
+                else -> m.optString("heroName").takeIf { it.isNotBlank() } ?: "Theo tên"
+            }
+        }
         return when (m.optString("collectionMode")) {
             "single" -> m.optString("heroName").takeIf { it.isNotBlank() && it != "Chưa đặt tên" } ?: "Một tướng"
             "all" -> "Danh sách tướng"
@@ -996,7 +1003,16 @@ class MainActivity : Activity() {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 if (file.isDirectory && !File(file, "hero.json").exists()) {
-                    TaskIcons.decorate(this, if (file.name == "manual") "manual" else m.optString("collectionMode"))
+                    TaskIcons.decorate(
+                        this,
+                        if (file.name == "manual") {
+                            "manual"
+                        } else if (m.optBoolean("skins")) {
+                            "skins"
+                        } else {
+                            m.optString("collectionMode")
+                        }
+                    )
                 }
             }
         )
@@ -1106,7 +1122,7 @@ class MainActivity : Activity() {
 
     /** The task a run folder holds, for its label. */
     private fun kind(file: File, m: JSONObject): String? = when (m.optString("collectionMode")) {
-        "single", "all", "pick" -> "Thông tin tướng"
+        "single", "all", "pick" -> if (m.optBoolean("skins")) "Trang phục tướng" else "Thông tin tướng"
         "ranking" -> "Thống kê"
         "board" -> "Chiến khu"
         "chess" -> "Cờ Liên Quân"
@@ -1809,7 +1825,19 @@ class MainActivity : Activity() {
         head.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         val all = rows.isNotEmpty() && selected.containsAll(rows)
         head.addView(
-            Ui.text(this, if (!selecting) "Lưu ZIP" else if (all) "Bỏ chọn" else "Chọn lần này", 13f, Ui.accent, true).apply {
+            Ui.text(
+                this,
+                if (!selecting) {
+                    "Lưu ZIP"
+                } else if (all) {
+                    "Bỏ chọn"
+                } else {
+                    "Chọn lần này"
+                },
+                13f,
+                Ui.accent,
+                true
+            ).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(4), dp(10))
                 contentDescription = (if (selecting) "Chọn" else "Lưu ZIP") + " lần chạy ${part.number}"

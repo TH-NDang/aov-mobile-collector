@@ -11,11 +11,15 @@ class Macro(val raw: String) {
     val steps = json.getJSONArray("steps")
     val photoSteps: List<Int> by lazy { (0 until steps.length()).filter { steps.getJSONObject(it).getString("type") == "screenshot" } }
 
-    /** Photos step [i] takes: a "skills" step at least the four icons' tabs, more for five icons or other forms. */
+    /**
+     * Photos step [i] takes: a "skills" step at least the four icons' tabs, more for five icons or other forms; a
+     * "skins" step one per skin, about nine for a hero.
+     */
     fun photos(i: Int): Int = steps.getJSONObject(i).let { s ->
         when (s.getString("type")) {
             "screenshot" -> 1
             "skills" -> if (s.optBoolean("detailOnly")) 4 else 8
+            "skins" -> SkinReader.TYPICAL
             else -> 0
         }
     }
@@ -26,7 +30,7 @@ class Macro(val raw: String) {
     val photosVary: Boolean by lazy {
         (0 until steps.length()).any {
             steps.getJSONObject(it).getString("type") in
-                setOf("skills", "ranking", "board", "chess", "pro-builds", "event-invite")
+                setOf("skills", "skins", "ranking", "board", "chess", "pro-builds", "event-invite")
         }
     }
     val hash = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -95,6 +99,7 @@ class Macro(val raw: String) {
                     }
                 }
                 "skills" -> require(s.getString("prefix").matches(Regex("[a-zA-Z0-9_-]{1,40}"))) { "skills: prefix không hợp lệ" }
+                "skins" -> require(s.getString("prefix").matches(Regex("[a-zA-Z0-9_-]{1,40}"))) { "skins: prefix không hợp lệ" }
                 "event-invite" -> {
                     require(json.optString("collectionMode") == "event-invite" && name == "anniversary-invite") {
                         "event-invite: chỉ cho phép tác vụ sự kiện tích hợp"
@@ -204,6 +209,7 @@ object BuiltInMacros {
      * an "enter" step that opens the game and goes through its popups to the All-heroes list ([GameEntry]);
      * there [checkAccount] makes sure the saved test account is in play, and [traceEntry] keeps each step for
      * review. All stay off unless chosen (the trace is on by default), so the default steps do not change.
+     * [skins] photographs each hero's skins instead of its pages ([SkinReader]); the skill options do not apply.
      */
     fun create(
         heroName: String,
@@ -214,11 +220,12 @@ object BuiltInMacros {
         directSkills: Boolean = false,
         openGame: Boolean = false,
         checkAccount: Boolean = false,
-        traceEntry: Boolean = true
+        traceEntry: Boolean = true,
+        skins: Boolean = false
     ): String {
         require(count in 1..ALL)
         val steps = org.json.JSONArray()
-        val hero = Hero(steps, fast, detailOnly, directSkills)
+        val hero = Hero(steps, fast, detailOnly && !skins, directSkills && !skins, skins)
         val entering = batch && openGame
         if (entering) steps.put(JSONObject().put("type", "enter"))
         hero.waitFor(if (entering) 1000 else 3000)
@@ -240,15 +247,26 @@ object BuiltInMacros {
             .put(
                 "heroCount",
                 if (batch) count else 1
-            ).put("fast", fast).put("detailOnly", detailOnly).put("directSkills", directSkills).put("openGame", entering).put(
+            ).put("fast", fast).put("detailOnly", hero.detailOnly).put("directSkills", hero.directSkills).put("openGame", entering).put(
                 "checkAccount",
                 entering && checkAccount
             ).put("traceEntry", traceEntry)
+            // Only on skin runs, so the steps and timings of the hero runs stay as they were.
+            .apply { if (skins) put("skins", true) }
             .put("builtinVersion", VERSION).put("steps", steps).toString(2)
     }
 
-    /** The steps that photograph the hero page open: overview, attributes, then the skills read at run time. */
-    private class Hero(val steps: org.json.JSONArray, val fast: Boolean, val detailOnly: Boolean, val directSkills: Boolean) {
+    /**
+     * The steps that photograph the hero page open: overview, attributes, then the skills read at run time; or, for
+     * [skins], only the skins, each read and photographed at run time on the page's "Tr.phục" tab.
+     */
+    private class Hero(
+        val steps: org.json.JSONArray,
+        val fast: Boolean,
+        val detailOnly: Boolean,
+        val directSkills: Boolean,
+        val skins: Boolean = false
+    ) {
         val settle = if (fast) 600 else 900
 
         fun waitFor(ms: Int = settle) {
@@ -265,6 +283,10 @@ object BuiltInMacros {
         }
 
         fun collect(prefix: String) {
+            if (skins) {
+                steps.put(JSONObject().put("type", "skins").put("prefix", prefix))
+                return
+            }
             tap(.60, .82, "hero.v1.overview")
             shot("$prefix-overview")
             tap(.095, .89, "hero.v1.attributes.open")
@@ -303,7 +325,8 @@ object BuiltInMacros {
         directSkills: Boolean = false,
         openGame: Boolean = false,
         checkAccount: Boolean = false,
-        traceEntry: Boolean = true
+        traceEntry: Boolean = true,
+        skins: Boolean = false
     ): String {
         // A name the sweep would read as one before it ("Supenman" after "Superman") would take that hero twice.
         val heroes = names.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { kept, name ->
@@ -314,7 +337,7 @@ object BuiltInMacros {
         require(heroes.size in 1..ALL) { "Chọn ít nhất một tướng" }
         require(heroes.all { it.length <= 40 }) { "Tên tướng tối đa 40 ký tự" }
         val steps = org.json.JSONArray()
-        val hero = Hero(steps, fast, detailOnly, directSkills)
+        val hero = Hero(steps, fast, detailOnly && !skins, directSkills && !skins, skins)
         if (openGame) steps.put(JSONObject().put("type", "enter"))
         hero.waitFor(if (openGame) 1000 else 3000)
         for (i in heroes.indices) {
@@ -333,10 +356,12 @@ object BuiltInMacros {
             .put(
                 "heroCount",
                 heroes.size
-            ).put("fast", fast).put("detailOnly", detailOnly).put("directSkills", directSkills).put("openGame", openGame).put(
+            ).put("fast", fast).put("detailOnly", hero.detailOnly).put("directSkills", hero.directSkills).put("openGame", openGame).put(
                 "checkAccount",
                 openGame && checkAccount
             ).put("traceEntry", traceEntry)
+            // Only on skin runs, so the steps and timings of the hero runs stay as they were.
+            .apply { if (skins) put("skins", true) }
             .put("builtinVersion", VERSION).put("steps", steps).toString(2)
     }
 
@@ -459,8 +484,8 @@ object BuiltInMacros {
      * Rough seconds per hero, read from the steps themselves: every wait, plus typical times measured for a tap
      * (hiding the panel first), a screenshot and finding the card in the list.
      */
-    fun secondsPerHero(batch: Boolean, fast: Boolean, detailOnly: Boolean, directSkills: Boolean): Double {
-        val steps = JSONObject(create("", 1, batch, fast, detailOnly, directSkills)).getJSONArray("steps")
+    fun secondsPerHero(batch: Boolean, fast: Boolean, detailOnly: Boolean, directSkills: Boolean, skins: Boolean = false): Double {
+        val steps = JSONObject(create("", 1, batch, fast, detailOnly, directSkills, skins = skins)).getJSONArray("steps")
         // Step 0 is the wait before the run starts, once per run.
         return (1 until steps.length()).sumOf { i ->
             val s = steps.getJSONObject(i)
@@ -472,6 +497,7 @@ object BuiltInMacros {
                 "find" -> 3.0
                 // Four icons; heroes with five icons or other forms take longer.
                 "skills" -> SkillReader.seconds(SkillReader.Options(detailOnly, directSkills, fast))
+                "skins" -> SkinReader.seconds()
                 else -> 0.0
             }
         }

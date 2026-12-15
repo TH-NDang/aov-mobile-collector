@@ -239,7 +239,7 @@ object MacroStore {
     }?.sortedByDescending { it.lastModified() }.orEmpty()
 
     fun title(m: Macro): String = when (m.json.optString("collectionMode")) {
-        "single", "all", "pick" -> "Lấy thông tin tướng"
+        "single", "all", "pick" -> if (m.json.optBoolean("skins")) "Trang phục tướng" else "Lấy thông tin tướng"
         "ranking" -> "Thống kê tướng"
         "board" -> "Chiến khu"
         "chess" -> "Cờ Liên Quân · Bách khoa"
@@ -272,10 +272,15 @@ object MacroStore {
             "Tất cả tướng · " +
                 BuiltInMacros.proCombos(m.json).let { if (it >= BuiltInMacros.ALL) "mọi combo Pro" else "$it combo Pro" } +
                 " mỗi tướng · Dùng combo rồi chụp Chuẩn bị"
-        "single", "all", "pick" -> base(m) + (if (m.json.optBoolean("fast")) " · nhanh" else "") +
-            (if (m.json.optBoolean("detailOnly")) " · chỉ Chi tiết" else "") +
-            (if (m.json.optBoolean("directSkills")) " · chuyển thẳng chiêu" else "") +
-            (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
+        "single", "all", "pick" -> if (m.json.optBoolean("skins")) {
+            base(m) + " · mỗi trang phục một ảnh, mở danh sách hiệu ứng nếu có" +
+                (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
+        } else {
+            base(m) + (if (m.json.optBoolean("fast")) " · nhanh" else "") +
+                (if (m.json.optBoolean("detailOnly")) " · chỉ Chi tiết" else "") +
+                (if (m.json.optBoolean("directSkills")) " · chuyển thẳng chiêu" else "") +
+                (if (m.json.optBoolean("openGame")) " · tự vào game" else "")
+        }
         else -> m.name
     }
 
@@ -343,6 +348,8 @@ object MacroStore {
         "pick"
     ) {
         "Mở danh sách Tất cả tướng; app tự tìm từng tướng theo tên."
+    } else if (m.json.optString("collectionMode") == "single" && m.json.optBoolean("skins")) {
+        "Mở trang tướng (Chi tiết hoặc Tr.phục); app tự sang Tr.phục, chế độ ô vuông nhỏ."
     } else if (m.json.optString("collectionMode") ==
         "single"
     ) {

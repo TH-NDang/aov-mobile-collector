@@ -1,4 +1,63 @@
-# AOV Mobile Collector — v0.13.67
+# AOV Mobile Collector — v0.13.73
+
+## v0.13.73: Trang phục tướng nhận được ô tối trên nền tối
+
+Ảnh người dùng gửi ngày 14/12/2026: lượt chạy dừng ở "Không thấy lưới trang phục (4 ô đã xem)", bấm Tiếp tục vẫn dừng lại ở đó.
+
+- **Nguyên nhân:** app chỉ dựa vào viền các ô ở cột trái để biết lưới nằm đâu, và một hàng chỉ được tính khi ô trái của nó rõ viền. Tướng này có trang phục tối (mũ giáp tối) nằm ở cột trái trên nền ảnh tối: viền đọc được 0.33, dưới ngưỡng 0.60, nên cả hàng biến mất. Kéo lưới thêm một hàng thì không còn ô trái nào đủ rõ (cao nhất 0.72, cần 0.78), nên app không thấy lưới nào.
+- **Sửa:** chỗ các hàng giờ lấy theo viền rõ nhất của cả hai cột, kể cả hàng bị mép hộp cắt vài điểm ảnh. Một hàng được tính khi một trong hai ô của nó rõ viền. Lưới xếp từ trái sang và không có chỗ trống, nên hàng nào có ô thì có ô trái, và mọi hàng nằm trên hàng thấp nhất có ô đều đủ hai ô. Ô phải của hàng thấp nhất chỉ được tính khi có chút viền (từ 0.25; chỗ trống đọc ra 0).
+- Trên lượt chạy aov-skin-v1 (105 ảnh), mọi ảnh vẫn đọc ra đúng những ô như trước.
+- Kiểm thử: hai ảnh của người dùng (đã che UID) `skin-dark-1.jpg`, `skin-dark-2.jpg`.
+
+## v0.13.72: Trang phục tướng không còn kéo lưới mãi ở cuối lưới
+
+Ảnh người dùng gửi (Mina, cuối lưới, không còn ô bên dưới): app cứ kéo lưới lên mãi mà không sang trang phục sau.
+
+- **Nguyên nhân:** hai trang phục tóc đỏ của Mina nằm chồng nhau ở cột phải chỉ cách nhau 13, dưới ngưỡng 14, nên app coi chúng là một. Trang phục dưới bị coi là đã chụp, và app thấy "cùng một ô" ở hai chỗ cách nhau một hàng nên tưởng lưới vẫn đang trôi, rồi kéo tiếp đến 120 lần.
+- **Nhận ô:** mỗi ô giờ được đọc thành 8x8 ô màu (trước là 6x6), ở 5 độ cao lệch nhau vài điểm ảnh, rồi lấy độ cao khớp nhất. Trên lượt chạy aov-skin-v1, cùng một trang phục giờ cách nhau 0–3, hai trang phục khác nhau cách nhau từ 18 trở lên (cặp Mina là 13). Ngưỡng hạ từ 14 xuống 8.
+- **Lưới có trôi không:** app chỉ coi lưới đứng yên khi ít nhất 2/3 số ô vẫn đúng ô cũ ở đúng chỗ cũ, không còn so ô này với một ô giống nó ở hàng khác.
+- Thêm giới hạn: kéo 30 lần liền mà không thấy ô mới thì dừng tướng đó, ghi chú lại, rồi sang tướng sau.
+- Kiểm thử: ảnh Mina (đã che UID) `skin-alike.jpg`; lưới giả có hai trang phục giống nhau chồng nhau.
+
+## v0.13.71: Trang phục tướng tìm lại ô khi lưới tự trôi, bỏ qua Flowborn
+
+Lượt chạy aov-skin-v1 của người dùng (10 tướng): Natalya 6–8, Violet 21 và Tel'Annas 7 chụp lại trang phục đã chụp. Lưới tự trôi sau một lần chạm hay sau khi đóng danh sách hiệu ứng (Natalya: về hẳn đầu lưới), app vẫn chạm theo chỗ đọc từ trước nên trúng ô khác, và 3 trang phục thật bị bỏ sót.
+
+- **Chạm đúng ô:** app chụp lại lưới ngay trước mỗi lần chạm và tìm ô cần chạm trên ảnh mới đó. Chạm xong, ô có khung chọn phải đúng là ô định chạm. Khung nằm ở ô khác (lưới vừa trôi) thì app tìm lại ô đó trên lưới, kéo tới nếu cần, tối đa 3 lần rồi bỏ qua ô đó kèm ghi chú. Không thấy khung nào nhưng tên trang phục đã đổi (lưới trôi mất ô vừa chọn) thì vẫn chụp.
+- **Kéo quá:** một lần kéo mà không còn ô nào của màn trước (đi quá cả một hàng) thì app kéo ngược lại một hàng, để hàng bị lướt qua vẫn được chụp.
+- **Nhận ô ổn định hơn:** ô đang chọn có khung kem làm lệch mép của nó vài điểm ảnh, nên cùng một trang phục lúc chọn và lúc không chọn đọc ra khác nhau (độ lệch tới 10, ngưỡng là 14). Giờ ô có khung lấy mép trên của ô cùng hàng, độ lệch còn 1–3. Khi danh sách hiệu ứng đang mở, app không đọc lưới (chữ của danh sách từng bị đọc thành ô).
+- **Danh sách hiệu ứng:** dòng chữ dài chạm lề phải của danh sách (Tel'Annas Thứ nguyên vệ thần) làm app không nhận ra danh sách, bấm dải lần nữa và đóng nó lại (Violet 1, Krixi 6, Arthur 3, Tel'Annas 3 không có danh sách trong ảnh). Giờ app nhận danh sách bằng lề trái cùng với dải xanh tím phẳng và viền sáng ở đáy (y 905), không cần lề phải. Nếu vẫn không nhận ra thì app đọc chữ: từ 2 dòng bắt đầu ngay sau biểu tượng là danh sách. Danh sách dài che cả tab Tr.phục cũng không còn bị coi là "rời tab".
+- **Flowborn:** Flowborn có tủ đồ riêng nên app bỏ qua trang phục của nó, ở mọi dạng (thấy chữ "Flowborn" trên trang là ghi chú rồi sang tướng sau, không dừng lượt chạy).
+- Kiểm thử: ảnh mới (đã che UID) `skin-tall-list.jpg` (danh sách 9 dòng che tab), `skin-pick-1.jpg`, `skin-pick-2.jpg` (Marja, chọn ô 1 rồi ô 2); lưới giả trôi về đầu, trôi xuống một hàng, kéo quá hai hàng, danh sách che tab, Flowborn.
+
+## v0.13.70: Trang phục tướng nhận dải hiệu ứng ở mọi vị trí, nhận hoạt cảnh đúng cách
+
+Ảnh người dùng gửi (Marja, Huyết Mẫu Tà Linh): app không bấm dải hiệu ứng ở góc dưới trái.
+
+- **Dải hiệu ứng:** các biểu tượng nằm giữa khung tối nên chỗ của chúng đổi theo số biểu tượng: 4 biểu tượng và mũi tên thì bắt đầu ở x 222, còn 3 biểu tượng thì ở 275, 325, 377. Bản trước chỉ tìm ở 222 và 275. Giờ app nhận chính cái khung tối trong suốt (x 181–450, y 930–1018, tối hơn nền ngay ngoài nó ở ít nhất 3 cạnh) và một biểu tượng sáng bên trong, rồi chạm vào biểu tượng đầu tiên. Trang phục không có hiệu ứng thì chỗ đó chỉ có trái tim, không có khung, nên app vẫn không bấm.
+- **Gạch vàng dưới tab Tr.phục:** gạch này trong suốt, nằm trên hình nền sáng thì nhạt thành màu kem (238, 213, 156) nên trước không được nhận. Giờ app nhận cả màu này.
+- **Hoạt cảnh:** nút tròn "AOV" trong ảnh của người dùng là nút nổi của chính app, không có trong ảnh app tự chụp. Giờ app nhận màn hoạt cảnh khi tab, lưới, dải và danh sách đều mất mà nút quay lại "<" của game vẫn còn, và trên màn không đọc được chữ của trang.
+- Kiểm thử: ảnh Huyết Mẫu Tà Linh (đã che UID) thêm vào `skin-strip3.jpg` (dải 3 biểu tượng ở giữa, tab, lưới 3 ô, ô đang chọn).
+
+## v0.13.69: Trang phục tướng chạm qua hoạt cảnh chiếu toàn màn
+
+Lượt chạy đầu của người dùng dừng ở trang phục có hoạt cảnh đã tải: chọn trang phục đó thì game chiếu hoạt cảnh toàn màn hình, chỉ còn nút quay lại và nút tròn "AOV" ở dưới trái, giao diện (lưới, dải hiệu ứng) chỉ hiện lại khi chạm vào màn.
+
+- App nhận màn này bằng nút tròn "AOV" (đĩa tối phẳng, viền sáng mỏng, chữ trắng; hoặc chữ "AOV" đọc được ở đó), chạm một lần ở giữa phía trên màn (xa nút quay lại và nút AOV) rồi nhìn lại. Áp dụng ở mọi bước: lúc mở trang, sau khi chọn trang phục, sau khi bấm dải hiệu ứng (hoạt cảnh bắt đầu trễ đúng lúc bấm), khi đóng danh sách và khi kéo lưới. Mỗi trang phục chạm tối đa 4 lần, quá thì dừng và báo.
+- Ô vừa chạm chưa có khung chọn (lần chạm bị hoạt cảnh nhận mất) thì chạm lại ô một lần; bấm dải mà chưa thấy danh sách thì bấm dải thêm một lần, trước khi chụp màn như đang thấy.
+- Kiểm thử: ảnh hoạt cảnh của người dùng (đã che UID) thêm vào `skin-video.jpg`; `SkinReaderTest` thêm trang phục có hoạt cảnh khi chọn, hoạt cảnh bắt đầu lúc bấm dải, và hoạt cảnh đang chiếu khi vừa mở trang.
+
+## v0.13.68: Trang phục tướng, mỗi trang phục một ảnh
+
+Người dùng muốn chụp hết trang phục của từng tướng để ghi lại tên, hiệu ứng, xét lại bậc và sau này bổ sung video.
+
+- **Tác vụ mới "Trang phục tướng"** (Chọn macro, ngay dưới Lấy thông tin tướng): cùng ba cách như Lấy thông tin tướng (theo tên, các ô đầu danh sách, tướng đang mở), có tự vào game. Mỗi tướng: chọn tướng trên danh sách, sang tab **Tr.phục**, rồi chụp từng trang phục; xong bấm quay lại danh sách.
+- **Ở tab Tr.phục:** đang ở Chi tiết thì app bấm Tr.phục; đang ở chế độ thẻ lớn (có nút Share) thì bấm nút đổi sang **ô vuông nhỏ**. Lưới được vuốt về đầu, ô đầu (dáng mặc định của tướng, có video ở góc dưới trái) được **bỏ qua**, rồi chạm lần lượt từng ô.
+- **Dải hiệu ứng:** trang phục có dải biểu tượng hiệu ứng ở góc dưới trái thì app bấm vào dải, chờ danh sách hiệu ứng hiện rồi chụp (một ảnh có tên, giá, hình và các dòng hiệu ứng), xong bấm lại để đóng. Trang phục không có hiệu ứng chỉ có nút trái tim "Thêm vào d.sách" ở đó: app **không bấm**, chụp luôn màn hình. Dải được nhận bằng điểm ảnh (các biểu tượng sáng cách đều trên nền tối) và bằng chữ dưới trái tim; trái tim nằm sát mép trái thì không bấm dù điểm ảnh giống dải.
+- **Không trùng, không sót:** mỗi ô được nhận bằng hình của nó (6×6 ô màu), không theo vị trí, nên lưới được kéo lên từng hàng một (giữ ngón trước khi nhả để lưới không trôi) và chỉ ô chưa chụp mới được chạm. Kéo mà lưới không nhúc nhích là hết danh sách.
+- **Tên ảnh:** `0005-hero-001-trang-phuc-01.png`, `…-02`… theo thứ tự trong lưới sau ô mặc định, trong thư mục tướng (tên tướng đọc ở góc trên phải của tab Tr.phục). Chạy tiếp sau khi tạm dừng thì tướng đang dở chụp lại từ đầu lưới, ghi đè đúng tên cũ.
+- **`trang-phuc.json`** ở thư mục lượt (đi kèm mọi ZIP): theo từng tướng, số thứ tự, tên trang phục, có dải hay không, các dòng hiệu ứng đọc được (dòng dài xuống hàng được nối lại) và tên ảnh. Chữ đọc bằng ML Kit nên có thể sai; ảnh là nguồn chính.
+- Kiểm thử: `SkinScreensTest` trên 5 ảnh của người dùng (đã che UID): tab, lưới ô vuông và ô đang chọn, cùng một trang phục khi lưới đã cuộn, dải hiệu ứng, danh sách hiệu ứng mở, chế độ thẻ lớn, chữ. `SkinReaderTest` chạy luồng trên game giả lập: bỏ ô mặc định, không bấm trái tim, lưới lẻ và dài 31 ô, lưới đang cuộn, đang ở Chi tiết/thẻ lớn, danh sách không mở, game rời tab. `SkinMacroTest` cho các bước của tác vụ.
 
 ## v0.13.67: lưu ZIP từng lần chạy của một lượt
 
