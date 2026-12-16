@@ -212,6 +212,7 @@ class MainActivity : Activity() {
             "board" -> "Chiến khu"
             "chess" -> "Cờ Liên Quân · Bách khoa"
             "pro-builds" -> "Đề cử Pro · Combo tướng"
+            "items" -> "Trang bị · Cửa hàng"
             "event-invite" -> "Sự kiện · Mã nhiều tài khoản"
             else -> if (file.name == "manual") "Chụp nhanh" else "Lượt thu thập"
         }
@@ -1127,6 +1128,7 @@ class MainActivity : Activity() {
         "board" -> "Chiến khu"
         "chess" -> "Cờ Liên Quân"
         "pro-builds" -> "Đề cử Pro"
+        "items" -> "Trang bị"
         "event-invite" -> "Mã mời"
         "custom" -> "Macro"
         else -> if (file.name == "manual") "Chụp nhanh" else null

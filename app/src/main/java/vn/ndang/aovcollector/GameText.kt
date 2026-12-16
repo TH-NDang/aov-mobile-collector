@@ -76,6 +76,23 @@ object GameText {
         return ordinary + rankingCrop(screen, 0.0, .86, .40, 1.0, elements = false)
     }
 
+    /**
+     * The shop ([ItemScreens]): the screen at half size, and the right panel (the chosen item's name and text) again
+     * at 2x native size in place of its half-size lines, which lose the small numbers. Lines only.
+     */
+    fun itemWords(screen: Bitmap): List<GameScreens.Word> {
+        val ordinary = words(screen)
+        if (screen.width <= screen.height) return ordinary
+        val panel = rankingCrop(screen, PANEL_LEFT, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM, elements = false)
+        if (panel.isEmpty()) return ordinary
+        return ordinary.filterNot { it.x in PANEL_LEFT..PANEL_RIGHT && it.y in PANEL_TOP..PANEL_BOTTOM } + panel
+    }
+
+    private const val PANEL_LEFT = .775
+    private const val PANEL_TOP = .30
+    private const val PANEL_RIGHT = .955
+    private const val PANEL_BOTTOM = .90
+
     /** The open effect list of a skin, read at 2x native size, lines only ([SkinScreens.effects] joins wrapped ones). */
     fun skinEffects(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .07, .28, .30, .86, elements = false)
 

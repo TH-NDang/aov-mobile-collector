@@ -41,11 +41,11 @@ jobs:
       # Regression guard: an APK missing the real launcher artwork or having a lower
       # versionCode than the previously installed build must never be offered as an update.
       # The APK must carry the version written in app/build.gradle.kts, never below MIN_CODE
-      # (v0.13.73); raise MIN_CODE when an older build must no longer pass.
+      # (v0.13.74); raise MIN_CODE when an older build must no longer pass.
       - name: Verify upgrade metadata, original launcher icon and APK signing
         run: |
           set -euo pipefail
-          MIN_CODE=104
+          MIN_CODE=105
           CODE=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
           NAME=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
           echo "Expecting versionCode $CODE, versionName $NAME"

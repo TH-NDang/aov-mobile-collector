@@ -1598,14 +1598,18 @@ class UiSmoke : Instrumentation() {
                     }
                 val list = descendants(picker).filterIsInstance<android.widget.ListView>().single()
                 check(list.width > 0) { "Task list was not laid out" }
+                // Every built-in entry, in the picker's order (TaskIcons.builtInModes).
                 val titles = listOf(
                     "Lấy thông tin tướng",
+                    "Trang phục tướng",
                     "Thống kê tướng",
                     "Chiến khu",
                     "Cờ Liên Quân · Bách khoa",
                     "Đề cử Pro · Combo tướng",
+                    "Trang bị",
                     "Sự kiện · Mã mời nhiều tài khoản"
                 )
+                check(titles.size == TaskIcons.builtInModes.size) { "Task picker entries changed" }
                 titles.forEachIndexed { index, title ->
                     val row = list.adapter.getView(index, null, list)
                     row.measure(
@@ -1726,7 +1730,8 @@ class UiSmoke : Instrumentation() {
             check(
                 picked.json.optString("collectionMode") == "pick" &&
                     BuiltInMacros.heroNames(picked.json) == listOf("Bolt Baron", "Qi") &&
-                    firstFind.getInt("hint") == 7
+                    firstFind.getBoolean("sweep") &&
+                    firstFind.getString("key") == "hero-001"
             ) { "Heroes by name chose ${picked.raw.take(400)}" }
             // The hero page open now, with its name typed.
             chooserClick()
