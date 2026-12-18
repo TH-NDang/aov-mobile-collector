@@ -1,4 +1,13 @@
-# AOV Mobile Collector — v0.13.74
+# AOV Mobile Collector — v0.13.75
+
+## v0.13.75: Trang bị kéo hết mô tả dài, cả khi dòng cuối là chữ xám
+
+Người dùng báo ngày 18/12/2026: có món mô tả chưa được kéo hết, nhất là khi tới phần chữ hơi xám thì app dừng.
+
+- **Nguyên nhân:** app chỉ coi là "chữ còn tiếp" khi thấy chữ sáng màu tím nhạt (độ sáng 135 trở lên) ở dòng cuối khung. Dòng cuối là chữ xám, chữ màu, hay là dòng trống giữa hai đoạn thì app tưởng mô tả đã hết: không kéo, hoặc kéo được một lần rồi dừng.
+- **Bây giờ:** app xem gần ba dòng cuối khung và nhận chữ theo độ chênh với nền của chính dòng đó, nên chữ xám hay chữ màu đều được tính. Đã kéo thì kéo tiếp tới khi chữ không chạy nữa, không xét màu dòng cuối; tối đa 9 ảnh một món (trước là 5), quá thì ghi chú vào nhật ký.
+- Kéo về đầu mô tả xong, app chụp lại xem đã về đầu chưa; chưa thì vuốt thêm, tối đa 3 lần.
+- Kiểm thử: ảnh Thương Longinus với ba dòng cuối làm mờ thành chữ xám (bản cũ không nhận ra), có dòng trống ở đáy; cửa hàng giả lập có mô tả dài 4 lần kéo với dòng cuối xám, mô tả dài quá giới hạn, và cú vuốt về chưa tới đầu.
 
 ## v0.13.74: Trang bị: chụp từng món của cửa hàng
 
