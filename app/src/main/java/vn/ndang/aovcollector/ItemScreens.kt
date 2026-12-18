@@ -99,11 +99,20 @@ object ItemScreens {
     private const val TEXT_TOP = 425.0 / 1080
     private const val TEXT_BOTTOM = 955.0 / 1080
 
-    /** The text's lowest line: text here may go on below, and the panel is dragged to see. */
-    private const val TEXT_END_TOP = 895.0 / 1080
+    /**
+     * The text's lowest lines: text here may go on below, and the panel is dragged to see. Near three lines, so a gap
+     * between two paragraphs at the bottom does not hide text that goes on.
+     */
+    private const val TEXT_END_TOP = 840.0 / 1080
 
-    /** The panel's letters are a pale lilac, 135 to 180 bright; its ground stays under 100. */
-    private const val LETTER = 135
+    /**
+     * A letter stands this much brighter than the ground of its row, whatever its colour: pale lilac, grey or coloured
+     * text all count (pale letters rise 70 to 90, a dim grey one 20 to 40; the bare ground varies by 10 at most).
+     */
+    private const val LETTER_RISE = 16
+
+    /** Letters to find in those lines: a short word of grey text gives more than a hundred. */
+    private const val END_LETTERS = 30
 
     /** Where the panel's text is dragged up. */
     const val TEXT_DRAG_X = 2070.0 / 2400
@@ -467,17 +476,22 @@ object ItemScreens {
         return all > 0 && lit >= all * .5
     }
 
-    /** The panel's text reaches its lowest line: pale letters there. */
+    /**
+     * The panel's text reaches its lowest lines: letters there, told from the ground by how much brighter they are than
+     * the middle of their row, so grey and coloured text count as well as the pale one.
+     */
     private fun textEnds(image: Rows): Boolean {
+        val left = image.x(TEXT_LEFT)
+        val right = image.x(TEXT_RIGHT)
+        val values = IntArray((right - left) / 2 + 1)
         var letters = 0
         for (y in image.y(TEXT_END_TOP)..image.y(TEXT_BOTTOM) step 2) {
             val row = image.row(y)
-            for (x in image.x(TEXT_LEFT)..image.x(TEXT_RIGHT) step 2) {
-                val p = row[x]
-                if (luma(p) >= LETTER && maxOf(r(p), g(p), b(p)) - minOf(r(p), g(p), b(p)) < 90) letters++
-            }
+            for (i in values.indices) values[i] = luma(row[left + 2 * i])
+            val ground = values.sorted()[values.size / 2]
+            for (v in values) if (v - ground >= LETTER_RISE) letters++
         }
-        return letters >= 30
+        return letters >= END_LETTERS
     }
 
     /** The "Chi tiết đồ" window: its gold cross at the top right. */

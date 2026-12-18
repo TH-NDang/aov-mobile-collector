@@ -11,6 +11,15 @@ Ba file ZIP người dùng gửi ngày 18/12/2026 (lượt chạy ngày 17/12).
 - **Chọn tướng:** "Theo tên tướng" và "Các ô đầu danh sách" gộp thành một cách **Danh sách tướng**: **Tất cả tướng** (từ đầu đến cuối danh sách) hoặc **Các tướng chọn**. Các tướng chọn nhận danh sách tên dán dạng chữ, ví dụ danh sách tướng của một bản cập nhật: mỗi dòng một tướng hoặc cách nhau bởi dấu phẩy, "và"; số thứ tự, gạch đầu dòng, ghi chú trong ngoặc hay sau dấu hai chấm được bỏ qua, dòng tiêu đề kết thúc bằng ":" cũng vậy. Tên viết khác một chữ hay không dấu được đổi về tên đã lưu từ lượt trước; tên chưa gặp bao giờ được nêu ra để xem lại chính tả. Vẫn tick được tên đã lưu hoặc gõ tên rồi Thêm như trước. Áp dụng cho cả Lấy thông tin tướng và Trang phục tướng.
 - Kiểm thử: ảnh của người dùng (đã che UID) `skin-warm.jpg` (Zip), `hero-page.jpg`, `hero-attributes.jpg`, `hero-menu.jpg` (Biron, Hayate); `HeroListTest` cho danh sách dán.
 
+## v0.13.75: Trang bị kéo hết mô tả dài, cả khi dòng cuối là chữ xám
+
+Người dùng báo ngày 18/12/2026: có món mô tả chưa được kéo hết, nhất là khi tới phần chữ hơi xám thì app dừng.
+
+- **Nguyên nhân:** app chỉ coi là "chữ còn tiếp" khi thấy chữ sáng màu tím nhạt (độ sáng 135 trở lên) ở dòng cuối khung. Dòng cuối là chữ xám, chữ màu, hay là dòng trống giữa hai đoạn thì app tưởng mô tả đã hết: không kéo, hoặc kéo được một lần rồi dừng.
+- **Bây giờ:** app xem gần ba dòng cuối khung và nhận chữ theo độ chênh với nền của chính dòng đó, nên chữ xám hay chữ màu đều được tính. Đã kéo thì kéo tiếp tới khi chữ không chạy nữa, không xét màu dòng cuối; tối đa 9 ảnh một món (trước là 5), quá thì ghi chú vào nhật ký.
+- Kéo về đầu mô tả xong, app chụp lại xem đã về đầu chưa; chưa thì vuốt thêm, tối đa 3 lần.
+- Kiểm thử: ảnh Thương Longinus với ba dòng cuối làm mờ thành chữ xám (bản cũ không nhận ra), có dòng trống ở đáy; cửa hàng giả lập có mô tả dài 4 lần kéo với dòng cuối xám, mô tả dài quá giới hạn, và cú vuốt về chưa tới đầu.
+
 ## v0.13.74: Trang bị: chụp từng món của cửa hàng
 
 Yêu cầu người dùng ngày 14/12/2026, kèm 8 ảnh (Chuẩn bị, tab Công, Chi tiết đồ, Phụ trợ). Mục mới **Trang bị** trong Chọn macro.

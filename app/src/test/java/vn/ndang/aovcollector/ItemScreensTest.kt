@@ -142,6 +142,45 @@ class ItemScreensTest {
         assertTrue(ItemScreens.still(chosen.text, chosen.text))
     }
 
+    /**
+     * Thương Longinus with its lowest lines (y 840 to 960) turned [k] of the way from the empty panel of [cong] to the
+     * letters, the panel's ground kept: grey text where it was pale. Only the panel is changed.
+     */
+    private fun faded(k: Double, top: Int = 840): Shot {
+        val letters = shot("cong-chosen")
+        val ground = shot("cong")
+        val pixels = letters.pixels.copyOf()
+        for (y in top until 960) {
+            for (x in 1880 until 2260) {
+                val i = y * letters.width + x
+                val a = letters.pixels[i]
+                val b = ground.pixels[i]
+                var p = 0xFF shl 24
+                for (shift in intArrayOf(16, 8, 0)) {
+                    val from = b shr shift and 255
+                    p = p or ((from + k * ((a shr shift and 255) - from)).toInt() shl shift)
+                }
+                pixels[i] = p
+            }
+        }
+        return Shot(letters.width, letters.height, pixels)
+    }
+
+    @Test
+    fun tellsALongTextWhoseLowestLinesAreGrey() {
+        // Letters about 120 bright on a ground of 88: the old pale-letter test (135 and more) found none of them.
+        assertTrue(faded(.45).page().textEnds)
+        assertTrue(faded(.35).page().textEnds)
+    }
+
+    @Test
+    fun tellsALongTextWithAGapAtTheBottom() {
+        // The lowest line empty between two paragraphs: the line above still says the text may go on.
+        assertTrue(faded(0.0, 895).page().textEnds)
+        // All three lowest lines empty: the text ends above them.
+        assertFalse(faded(0.0).page().textEnds)
+    }
+
     @Test
     fun readsTheWords() {
         fun w(text: String, x: Double, y: Double) = GameScreens.Word(text, x - .03, y - .015, x + .03, y + .015)
