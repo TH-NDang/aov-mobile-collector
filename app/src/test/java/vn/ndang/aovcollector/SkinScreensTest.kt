@@ -26,7 +26,9 @@ class SkinScreensTest {
      * the second skin chosen; [alike] Mina at the end of her grid, two red-haired skins one under the other (14/12/2026,
      * with this app's own "AOV" button). [dark1] and [dark2]: the user's screenshots of 14/12/2026 where the run stopped
      * with "Không thấy lưới trang phục", the grid one row apart, a dark helmet on dark art in the left column (this
-     * app's panel over the right of the page, UID blanked). JPEG decoded by the JDK's ImageIO, reached by reflection as in [GameEntryTest].
+     * app's panel over the right of the page, UID blanked). [warm]: Zip's orange skin "Cá siêu quậy" from the user's run
+     * of 17/12/2026, where the run stopped with "game rời tab Tr.phục" (UID blanked). JPEG decoded by the JDK's ImageIO,
+     * reached by reflection as in [GameEntryTest].
      */
     private fun shot(name: String): Shot {
         System.setProperty("java.awt.headless", "true")
@@ -62,6 +64,14 @@ class SkinScreensTest {
     private val alike by lazy { shot("alike").page() }
     private val dark1 by lazy { shot("dark-1").page() }
     private val dark2 by lazy { shot("dark-2").page() }
+    private val warm by lazy { shot("warm").page() }
+
+    @Test fun theOpenTabIsToldOverWarmArt() {
+        // The orange art comes out gold enough under "Chi tiết" for its grey line to read 0.42 gold: the lines' lift tells.
+        assertEquals(SkinScreens.Tab.SKINS, warm.tab)
+        assertFalse(warm.video)
+        assertTrue(warm.cells.isNotEmpty())
+    }
 
     @Test fun twoSkinsThatLookAlikeStayTwo() {
         // Mina's two red-haired skins, one under the other in the right column, read 13 apart: two skins.

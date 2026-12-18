@@ -1,6 +1,7 @@
 package vn.ndang.aovcollector
 
 import java.io.InputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,5 +38,58 @@ class HeroViewTest {
     @Test fun aHeroShownAloneIsToldFromHisPage() {
         assertTrue(alone(0))
         assertFalse(alone(1))
+    }
+
+    /**
+     * Whole screenshots read by [HeroView.read]: from the user's run of 17/12/2026 (UID blanked), "page" Biron's page
+     * at rest, "attributes" his attributes open over it with the "Chi tiết" menu, "menu" Hayate's with the menu open
+     * but the attributes not (the tap on "Thuộc tính" came while the new hero was still loading); "skin-video" a skin's
+     * animation playing full screen, as a new hero's plays when its page opens.
+     */
+    private fun page(name: String): HeroView.Page {
+        System.setProperty("java.awt.headless", "true")
+        val image = javaClass.getResourceAsStream("/screens/$name.jpg")!!.use {
+            Class.forName("javax.imageio.ImageIO").getMethod("read", InputStream::class.java).invoke(null, it)!!
+        }
+        val type = image.javaClass
+        val w = type.getMethod("getWidth").invoke(image) as Int
+        val h = type.getMethod("getHeight").invoke(image) as Int
+        val pixels = type.getMethod(
+            "getRGB",
+            Int::class.java,
+            Int::class.java,
+            Int::class.java,
+            Int::class.java,
+            IntArray::class.java,
+            Int::class.java,
+            Int::class.java
+        ).invoke(image, 0, 0, w, h, null, 0, w) as IntArray
+        return HeroView.read(w, h) { y, row -> System.arraycopy(pixels, y * w, row, 0, w) }
+    }
+
+    @Test fun theHeroPageAtRestNeedsNoTap() {
+        val p = page("hero-page")
+        assertEquals(SkinScreens.Tab.DETAILS, p.tab)
+        assertEquals(4, p.skills.centres?.size)
+        assertFalse(p.menu || p.veiled || p.alone || p.intro)
+        assertTrue(p.clean)
+    }
+
+    @Test fun theAttributesAreToldFromTheMenuAlone() {
+        val open = page("hero-attributes")
+        assertTrue(open.menu)
+        assertTrue(open.veiled)
+        assertFalse(open.clean)
+        val menu = page("hero-menu")
+        assertTrue(menu.menu)
+        assertFalse(menu.veiled)
+        assertFalse(menu.clean)
+    }
+
+    @Test fun anAnimationOverThePageIsTheIntro() {
+        val video = page("skin-video")
+        assertTrue(video.intro)
+        assertFalse(video.clean)
+        assertFalse(page("hero-page").intro)
     }
 }
