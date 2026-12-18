@@ -29,6 +29,16 @@ class ItemReaderTest {
         var textPage = 0
         var buildsPage = 0
         var long = emptySet<String>()
+
+        /** Drags that move the text of these items, for texts other than two drags long. */
+        var textPages = emptyMap<String, Int>()
+
+        /** Pages of a text whose lowest line is grey, which the screen reader once missed: no textEnds there. */
+        var grey = emptySet<Pair<String, Int>>()
+
+        /** How far up one flick down brings the text back; all the way when null. */
+        var flickBack: Int? = null
+        var flicks = 0
         var builds = emptyMap<String, Int>()
 
         /** The list slides one row down after these items are chosen, as the skin grid did. */
@@ -106,7 +116,8 @@ class ItemReaderTest {
                 }
             }
             val text = IntArray(96) { (it + textPage * 41 + (chosen?.hashCode() ?: 0)) % 200 }
-            val ends = chosen in long && textPage < 2
+            val pages = textPages[chosen] ?: if (chosen in long) 2 else 0
+            val ends = textPage < pages && (chosen to textPage) !in grey
             return ItemScreens.Page(tab, cells, rows, chosen != null, false, 0, text, ends, IntArray(0))
         }
 
@@ -177,9 +188,10 @@ class ItemReaderTest {
             when {
                 window -> if (toX < x && buildsPage == 0 && (builds[chosen] ?: 0) > 7) buildsPage = 1
                 abs(x - ItemScreens.TEXT_DRAG_X) < .01 -> if (toY < y) {
-                    if (chosen in long && textPage < 2) textPage++
+                    if (textPage < (textPages[chosen] ?: if (chosen in long) 2 else 0)) textPage++
                 } else {
-                    textPage = 0
+                    flicks++
+                    textPage = maxOf(0, textPage - (flickBack ?: textPage))
                 }
                 fling && toY > y -> offset = 0
                 toY < y -> offset = minOf(lastOffset, offset + ((y - toY) / ItemScreens.ROW_PITCH).roundToInt())
@@ -264,6 +276,37 @@ class ItemReaderTest {
         // A row of nine drags once; seven full that does not move, no photo more.
         assertEquals(listOf("cong-01", "cong-01-chi-tiet", "cong-01-chi-tiet-2"), game.items.single { it.name == "A 1" }.photos)
         assertEquals(listOf("cong-02", "cong-02-chi-tiet"), game.items.single { it.name == "A 2" }.photos)
+    }
+
+    @Test
+    fun dragsALongTextToItsEndThroughGreyLines() {
+        val cong = Tab(listOf(names("A", 2), emptyList(), emptyList()))
+        val game = Game(listOf(cong)).apply {
+            textPages = mapOf("A 1" to 4)
+            // After the first drag the lowest line is grey: the text goes on all the same.
+            grey = setOf("A 1" to 1, "A 1" to 2)
+            flickBack = 2
+        }
+        game.run(reader(game, options = ItemReader.Options(text = true, details = false)))
+        assertTrue(game.outcome.toString(), game.outcome is ItemReader.Outcome.Done)
+        // Four drags move the text, the fifth does not: four photos more.
+        assertEquals(
+            listOf("cong-01", "cong-01-mo-ta-2", "cong-01-mo-ta-3", "cong-01-mo-ta-4", "cong-01-mo-ta-5"),
+            game.items.single { it.name == "A 1" }.photos
+        )
+        // One flick brings it two pages up only: flicked again until it shows its start.
+        assertEquals(2, game.flicks)
+        assertEquals(listOf("cong-02"), game.items.single { it.name == "A 2" }.photos)
+    }
+
+    @Test
+    fun stopsAVeryLongTextAtItsLimit() {
+        val cong = Tab(listOf(names("A", 1), emptyList(), emptyList()))
+        val game = Game(listOf(cong)).apply { textPages = mapOf("A 1" to 20) }
+        game.run(reader(game, options = ItemReader.Options(text = true, details = false)))
+        assertTrue(game.outcome.toString(), game.outcome is ItemReader.Outcome.Done)
+        assertEquals(ItemReader.MAX_TEXT_PAGES, game.items.single().photos.size)
+        assertTrue(game.notes.toString(), game.notes.any { it.contains("mô tả dài hơn") })
     }
 
     @Test

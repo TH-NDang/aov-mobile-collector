@@ -109,8 +109,14 @@ class ItemReader(
         /** After a drag of the panel's text or of the window's row. */
         const val SCROLL_WAIT_MS = 600L
 
-        /** Photos of one item's text, and of one window's row, before the reader goes on. */
+        /** Photos of one window's row before the reader goes on. */
         const val MAX_PAGES = 5
+
+        /** Photos of one item's text: the longest texts take four or five; more and the reader notes it and goes on. */
+        const val MAX_TEXT_PAGES = 9
+
+        /** Flicks down that bring a long text back to its top, each one looked at. */
+        const val BACK_FLICKS = 3
 
         /** After a tap on "Chi tiết đồ", until the window shows; after a tap on its cross. */
         const val WINDOW_WAIT_MS = 800L
@@ -146,7 +152,8 @@ class ItemReader(
         /** Rough seconds an item takes, counted as the macro estimate counts steps (a tap .28, a look with words 1.0, without .5). */
         fun seconds(options: Options = Options()): Double {
             val item = .28 + ITEM_WAIT_MS / 1000.0 + 1.0
-            val text = if (options.text) .3 * (.9 + SCROLL_WAIT_MS / 1000.0 + .5) else 0.0
+            // About a third of the items have a long text: a drag and a look per photo, one that finds it still, a flick back.
+            val text = if (options.text) .3 * 4 * (.9 + SCROLL_WAIT_MS / 1000.0 + .5) else 0.0
             val window = if (options.details) .28 + WINDOW_WAIT_MS / 1000.0 + .5 + .28 + CLOSE_WAIT_MS / 1000.0 + .5 else 0.0
             return item + text + window + .3
         }
@@ -207,6 +214,9 @@ class ItemReader(
         if (look == null) return@look if (tries > 0) wait(GRID_RETRY_MS) { retry() } else fail("Không chụp được màn hình")
         then(look)
     }
+
+    /** A look after a drag: one that cannot be taken is taken again without dragging once more. */
+    private fun lookAgain(tries: Int, then: (Look) -> Unit): Unit = look(Text.NONE, tries, { lookAgain(tries - 1, then) }, then)
 
     /**
      * From where the run stands to the shop: the lobby's Trang bị button opens Chuẩn bị, whose Trang bị row's ">"
@@ -420,15 +430,18 @@ class ItemReader(
             if (options.text &&
                 page.textEnds
             ) {
-                text(base, photos, 2, page.text) { details(base, photos, record) }
+                text(base, photos, 2, page.text, page.text) { details(base, photos, record) }
             } else {
                 details(base, photos, record)
             }
         }
     }
 
-    /** The panel's text dragged up: a photo more each time it moves, at most [MAX_PAGES]; then back to its top. */
-    private fun text(base: String, photos: MutableList<String>, page: Int, before: IntArray, then: () -> Unit) {
+    /**
+     * The panel's text dragged up: a photo more each time it moves, until a drag no longer moves it (whatever the colour
+     * of its lowest line), at most [MAX_TEXT_PAGES]; then back to its top, the picture [top] it had at first.
+     */
+    private fun text(base: String, photos: MutableList<String>, page: Int, top: IntArray, before: IntArray, then: () -> Unit) {
         drag(
             ItemScreens.TEXT_DRAG_X,
             ItemScreens.TEXT_DRAG_FROM,
@@ -438,30 +451,49 @@ class ItemReader(
             "mô tả trang bị"
         ) {
             wait(SCROLL_WAIT_MS) {
-                look(Text.NONE, 1, { text(base, photos, page, before, then) }) { look ->
+                lookAgain(1) { look ->
                     val now = look.page
                     if (!now.shop || ItemScreens.still(before, now.text)) {
                         look.done(null)
-                        return@look if (page > 2) back(then) else then()
+                        return@lookAgain if (page > 2) back(top, 1, then) else then()
                     }
                     val name = "$base-mo-ta-$page"
                     look.done(name)
                     photos += name
-                    if (page < MAX_PAGES && now.textEnds) text(base, photos, page + 1, now.text, then) else back(then)
+                    if (page < MAX_TEXT_PAGES) return@lookAgain text(base, photos, page + 1, top, now.text, then)
+                    screen.note("$base: mô tả dài hơn $MAX_TEXT_PAGES ảnh; dừng kéo ở đây")
+                    back(top, 1, then)
                 }
             }
         }
     }
 
-    /** The panel's text back to its top, so the next item's first photo shows its start. */
-    private fun back(then: () -> Unit) = drag(
-        ItemScreens.TEXT_DRAG_X,
-        ItemScreens.TEXT_DRAG_TO,
-        ItemScreens.TEXT_DRAG_X,
-        .95,
-        true,
-        "mô tả trang bị"
-    ) { wait(SCROLL_WAIT_MS) { then() } }
+    /** The panel's text flicked back to its top, so the next item's first photo shows its start; flicked again if not. */
+    private fun back(top: IntArray, flick: Int, then: () -> Unit) {
+        drag(
+            ItemScreens.TEXT_DRAG_X,
+            ItemScreens.TEXT_DRAG_TO,
+            ItemScreens.TEXT_DRAG_X,
+            .95,
+            true,
+            "mô tả trang bị"
+        ) {
+            wait(SCROLL_WAIT_MS) {
+                lookAgain(1) { look ->
+                    val now = look.page
+                    look.done(null)
+                    when {
+                        !now.shop || ItemScreens.still(top, now.text) -> then()
+                        flick < BACK_FLICKS -> back(top, flick + 1, then)
+                        else -> {
+                            screen.note("Mô tả trang bị chưa về đầu sau $BACK_FLICKS lần vuốt; vẫn đi tiếp")
+                            then()
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /** "Chi tiết đồ": the window kept, its row of later items dragged sideways when full, then closed. */
     private fun details(base: String, photos: MutableList<String>, then: () -> Unit) {
