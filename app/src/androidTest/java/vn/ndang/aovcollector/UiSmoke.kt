@@ -1686,13 +1686,17 @@ class UiSmoke : Instrumentation() {
             waitForIdleSync()
             SystemClock.sleep(400)
             snap("02b-search")
-            // Heroes by name: one kept from an earlier run, ticked from the search, and a new name typed and added.
+            // Heroes chosen: a list pasted as text, one kept from an earlier run ticked from the search, and a new name typed and added.
             File(targetContext.filesDir, HeroIndex.FILE).writeText("3\tFlowborn\n7\tBolt Baron\n-1\tViolet\n")
-            targetContext.getSharedPreferences("ui", 0).edit().putInt("heroMode", 0).remove("pickNames").commit()
+            targetContext.getSharedPreferences(
+                "ui",
+                0
+            ).edit().putString("heroWay", "chosen").remove("pickNames").remove("pastedNames").commit()
             click("Lấy thông tin tướng")
             SystemClock.sleep(800)
             snap("03-hero-form")
-            click("Theo tên tướng")
+            click("Danh sách tướng")
+            click("Các tướng chọn")
 
             fun edits(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo> = ArrayList()): List<AccessibilityNodeInfo> {
                 if (n.className?.toString() ==
@@ -1719,6 +1723,21 @@ class UiSmoke : Instrumentation() {
                 waitForIdleSync()
                 SystemClock.sleep(500)
             }
+            val pasteField = nodes().flatMap { edits(it) }.firstOrNull { it.hintText?.toString()?.startsWith("Violet, Murad") == true }
+                ?: error("No pasted list")
+            check(
+                pasteField.performAction(
+                    AccessibilityNodeInfo.ACTION_SET_TEXT,
+                    Bundle().apply {
+                        putCharSequence(
+                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                            "Tướng điều chỉnh:\n1. Murad (tăng sức mạnh)"
+                        )
+                    }
+                )
+            )
+            waitForIdleSync()
+            SystemClock.sleep(500)
             type("bolt")
             click("Bolt Baron")
             type("Qi")
@@ -1729,7 +1748,7 @@ class UiSmoke : Instrumentation() {
             val firstFind = (0 until picked.steps.length()).map { picked.steps.getJSONObject(it) }.first { it.getString("type") == "find" }
             check(
                 picked.json.optString("collectionMode") == "pick" &&
-                    BuiltInMacros.heroNames(picked.json) == listOf("Bolt Baron", "Qi") &&
+                    BuiltInMacros.heroNames(picked.json) == listOf("Murad", "Bolt Baron", "Qi") &&
                     firstFind.getBoolean("sweep") &&
                     firstFind.getString("key") == "hero-001"
             ) { "Heroes by name chose ${picked.raw.take(400)}" }

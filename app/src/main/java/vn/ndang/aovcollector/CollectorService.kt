@@ -31,7 +31,14 @@ class CollectorService : AccessibilityService() {
         const val TAP_MS = 100L
 
         /** Looks, about 1.6 s apart, for a newly opened hero page to stop changing ([heroSettled]). */
-        const val HERO_SETTLE_LOOKS = 6
+        const val HERO_SETTLE_LOOKS = 8
+
+        /** Touches to bring a new hero's page back from its opening animation ([heroSettled]). */
+        const val HERO_INTRO_TAPS = 4
+
+        /** Looks for the "Chi tiết" menu or the attributes after a tap, and taps again for the attributes. */
+        const val HERO_PANEL_LOOKS = 2
+        const val HERO_PANEL_TAPS = 2
 
         /** Time for the hidden panel's window change to reach input dispatch before touching the game. */
         const val SHIELD_MS = 150L
@@ -1696,8 +1703,9 @@ class CollectorService : AccessibilityService() {
         // Each task with a line on what it does; the search reads both.
         val choices =
             listOf(
-                "Lấy thông tin tướng" to "Theo tên, các ô đầu danh sách hoặc tướng đang mở",
-                "Trang phục tướng" to "Mỗi trang phục một ảnh, mở danh sách hiệu ứng nếu có · theo tên, ô đầu danh sách hoặc tướng đang mở",
+                "Lấy thông tin tướng" to "Cả danh sách, các tướng chọn (dán danh sách tên được) hoặc tướng đang mở",
+                "Trang phục tướng" to
+                    "Mỗi trang phục một ảnh, mở danh sách hiệu ứng nếu có · cả danh sách, các tướng chọn hoặc tướng đang mở",
                 "Thống kê tướng" to "Bảng xếp hạng tướng trong Cộng đồng",
                 "Chiến khu" to "Bảng xếp hạng người chơi của từng tướng",
                 "Cờ Liên Quân · Bách khoa" to "Chọn từng mục, tab, chi tiết; cuộn hết trang và lưu theo thư mục",
@@ -1843,7 +1851,8 @@ class CollectorService : AccessibilityService() {
                 14f
             )
         )
-        val modes = listOf("Theo tên tướng", "Các ô đầu danh sách", "Tướng đang mở")
+        // Two ways: down the All-heroes list, all of it or the heroes chosen, or the hero page open now.
+        val modes = listOf("Danh sách tướng", "Tướng đang mở")
         val group = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
         val radios = modes.map { text ->
             RadioButton(c).apply {
@@ -1854,43 +1863,54 @@ class CollectorService : AccessibilityService() {
         }
         body.addView(Ui.section(c, "Cách lấy"))
         body.addView(group)
-        // By name: a search over the names kept, a check box each, and the typed name when it is a new one.
-        val byName = Ui.stack(c).also { body.addView(it) }
+        val list = Ui.stack(c).also { body.addView(it) }
+        val which = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
+        val everyHero = RadioButton(c).apply {
+            text = "Tất cả tướng, từ đầu đến cuối danh sách"
+            textSize = 14f
+            id = View.generateViewId()
+        }.also { which.addView(it) }
+        val someHeroes = RadioButton(c).apply {
+            text = "Các tướng chọn"
+            textSize = 14f
+            id = View.generateViewId()
+        }.also { which.addView(it) }
+        list.addView(which)
+        // The heroes chosen: names pasted or typed as plain text ([HeroList]), and ticks on the names kept from earlier runs.
+        val byName = Ui.stack(c).also { list.addView(it) }
         byName.addView(
-            Ui.text(c, "Tìm và tick các tướng cần lấy (tên đã lưu từ các lượt trước), hoặc gõ tên mới rồi bấm Thêm.", 13f, Ui.muted, true)
+            Ui.text(
+                c,
+                "Dán danh sách tên, ví dụ các tướng của một bản cập nhật: mỗi dòng một tướng hoặc cách nhau bởi dấu phẩy. " +
+                    "Số thứ tự, gạch đầu dòng và ghi chú sau dấu hai chấm được bỏ qua.",
+                13f,
+                Ui.muted,
+                true
+            )
         )
+        val pasted = Ui.field(c, "Violet, Murad\nLữ Bố", uiPrefs.getString(key("pastedNames"), "").orEmpty()).apply {
+            setSingleLine(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            maxLines = 8
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(4)
+            }
+        }.also { byName.addView(it) }
+        val pastedLine = Ui.text(c, "", 12f, Ui.muted).also { byName.addView(it) }
+        byName.addView(Ui.text(c, "Hoặc tìm và tick tên đã lưu từ các lượt trước, gõ tên mới rồi bấm Thêm.", 13f, Ui.muted, true))
         val query = Ui.field(c, "Gõ tên tướng, ví dụ Violet").also { byName.addView(it) }
         val chosenLine = Ui.text(c, "", 13f, Ui.ink, true).also { byName.addView(it) }
         val add = Ui.button(c, "Thêm") {}.also { byName.addView(it) }
         val names = Ui.stack(c).also { byName.addView(it) }
         val more = Ui.text(c, "", 12f, Ui.muted).also { byName.addView(it) }
-        byName.addView(
+        list.addView(
             Ui.text(
                 c,
-                "App tới ô tướng ở lần trước, đọc lại tên trên thẻ; sai thì dò danh sách. Tướng không có trong danh sách được bỏ qua.",
-                12f,
-                Ui.muted
-            )
-        )
-        // The first cards of the list.
-        val byCount = Ui.stack(c).also { body.addView(it) }
-        byCount.addView(Ui.text(c, "Số ô tướng cần lấy (từ đầu danh sách Tất cả tướng)", 13f, Ui.muted, true))
-        val count = Ui.field(c, "1–${BuiltInMacros.ALL}", uiPrefs.getInt(key("count"), 2).toString(), true).also { byCount.addView(it) }
-        val quick = LinearLayout(c)
-        listOf(2 to "2 ô", 11 to "11 ô", BuiltInMacros.ALL to "Tất cả").forEach { (n, text) ->
-            quick.addView(
-                Ui.button(c, text) { count.setText(n.toString()) },
-                LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                    marginEnd =
-                        dp(4)
-                }
-            )
-        }
-        byCount.addView(quick)
-        byCount.addView(
-            Ui.text(
-                c,
-                "App tự đưa danh sách về đầu, đo từng lần cuộn và dừng khi hết danh sách. Chọn Tất cả để lấy đến cuối.",
+                "App đưa danh sách Tất cả tướng về đầu rồi đi xuống một lượt, đo từng lần cuộn và dừng khi hết danh sách. " +
+                    "Với các tướng chọn, app đọc tên trên thẻ và lấy tướng khi gặp; tướng không có trong danh sách được bỏ qua.",
                 12f,
                 Ui.muted
             )
@@ -1956,17 +1976,27 @@ class CollectorService : AccessibilityService() {
 
         fun mode() = radios.indexOfFirst { it.isChecked }.coerceAtLeast(0)
 
+        fun wholeList() = mode() == 0 && everyHero.isChecked
+
         fun typed() = query.text.toString().trim().take(40)
 
-        /** The heroes a by-name run would take: those ticked, else the name typed. */
-        fun picked() = chosen.toList().ifEmpty { listOfNotNull(typed().takeIf { it.count { c -> c.isLetter() } >= 2 }) }
+        fun fromText() = HeroList.parse(pasted.text.toString(), HeroIndex.names(known))
+
+        /** The heroes a run of chosen heroes would take: those pasted and those ticked, else the name typed. */
+        fun picked(): List<String> {
+            val both = (fromText() + chosen).fold(ArrayList<String>()) { kept, name ->
+                if (kept.none { HeroFinder.same(HeroNames.slug(it), HeroNames.slug(name)) }) kept += name
+                kept
+            }
+            return both.ifEmpty { listOfNotNull(typed().takeIf { it.count { c -> c.isLetter() } >= 2 }) }
+        }
 
         // The way into the game, the account check and the trace: only for runs that start on the list.
         fun follow() {
-            val list = mode() < 2
-            openGame.isEnabled = list
-            val on = list && openGame.isChecked
-            checkAccount.isEnabled = list
+            val onList = mode() == 0
+            openGame.isEnabled = onList
+            val on = onList && openGame.isChecked
+            checkAccount.isEnabled = onList
             if (!on) checkAccount.isChecked = false
             traceEntry.isEnabled = on
         }
@@ -1976,22 +2006,14 @@ class CollectorService : AccessibilityService() {
 
         fun updateEstimate() {
             val m = mode()
-            val batch = m < 2
-            val asked = when (m) {
-                0 -> picked().size
-                1 -> count.text.toString().toIntOrNull()?.coerceIn(0, BuiltInMacros.ALL) ?: 0
+            val batch = m == 0
+            val asked = when {
+                wholeList() -> BuiltInMacros.ALL
+                m == 0 -> picked().size
                 else -> 1
             }
-            if (asked ==
-                0
-            ) {
-                estimate.text = if (m ==
-                    0
-                ) {
-                    "Chọn hoặc gõ ít nhất một tướng."
-                } else {
-                    "Nhập số ô tướng."
-                }
+            if (asked == 0) {
+                estimate.text = "Dán, tick hoặc gõ ít nhất một tướng."
                 estimate.setTextColor(Ui.danger)
                 return
             }
@@ -2019,7 +2041,7 @@ class CollectorService : AccessibilityService() {
                         detailOnly.isChecked,
                         directSkills.isChecked,
                         skins
-                    ) + if (m == 0) 1.5 else 0.0
+                    ) + if (m == 0 && !wholeList()) 1.5 else 0.0
                     )
             val who = when {
                 !batch -> ""
@@ -2041,6 +2063,15 @@ class CollectorService : AccessibilityService() {
         }
 
         fun render() {
+            val read = fromText()
+            val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
+            val fresh = if (kept.isEmpty()) emptyList() else read.filter { n -> kept.none { HeroFinder.same(it, HeroNames.slug(n)) } }
+            pastedLine.text = when {
+                read.isEmpty() -> if (pasted.text.isBlank()) "" else "Chưa đọc được tên tướng nào trong ô dán."
+                else -> "Đọc được ${read.size} tướng: ${read.joinToString(", ")}" +
+                    (if (fresh.isNotEmpty()) "\nChưa gặp ở lượt trước (xem lại chính tả): ${fresh.joinToString(", ")}" else "")
+            }
+            pastedLine.visibility = if (pastedLine.text.isEmpty()) View.GONE else View.VISIBLE
             val q = typed()
             val slug = HeroNames.slug(q).takeIf { q.isNotEmpty() }
             chosenLine.text =
@@ -2060,9 +2091,9 @@ class CollectorService : AccessibilityService() {
             val all = (HeroIndex.names(known) + chosen).distinctBy { HeroNames.slug(it) }
             val shown = all.filter { slug == null || HeroNames.slug(it).contains(slug) || HeroFinder.same(HeroNames.slug(it), slug) }
             // A typed name that is none of the names kept can be added as it is.
-            val fresh = slug != null && q.count { it.isLetter() } >= 2 && all.none { HeroNames.slug(it) == slug }
+            val newName = slug != null && q.count { it.isLetter() } >= 2 && all.none { HeroNames.slug(it) == slug }
             add.text = "Thêm tướng: $q"
-            add.visibility = if (fresh) View.VISIBLE else View.GONE
+            add.visibility = if (newName) View.VISIBLE else View.GONE
             names.removeAllViews()
             // Ticked names first, then the others, at most 40 at once: typing narrows them.
             val ordered = shown.sortedBy { if (it in chosen) 0 else 1 }
@@ -2099,26 +2130,22 @@ class CollectorService : AccessibilityService() {
 
         fun show() {
             val m = mode()
-            byName.visibility = if (m ==
-                0
-            ) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-            byCount.visibility = if (m ==
-                1
-            ) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-            open.visibility = if (m == 2) View.VISIBLE else View.GONE
+            list.visibility = if (m == 0) View.VISIBLE else View.GONE
+            byName.visibility = if (m == 0 && someHeroes.isChecked) View.VISIBLE else View.GONE
+            open.visibility = if (m == 1) View.VISIBLE else View.GONE
             follow()
             updateEstimate()
         }
-        radios[uiPrefs.getInt(key("heroMode"), 0).coerceIn(0, 2)].isChecked = true
+        // The way chosen last time; before the list's two ways were one, kept as the mode's number (by name, first cards, open).
+        val way = uiPrefs.getString(key("heroWay"), null) ?: when (uiPrefs.getInt(key("heroMode"), 0)) {
+            1 -> "all"
+            2 -> "open"
+            else -> "chosen"
+        }
+        radios[if (way == "open") 1 else 0].isChecked = true
+        (if (way == "all") everyHero else someHeroes).isChecked = true
         group.setOnCheckedChangeListener { _, _ -> show() }
+        which.setOnCheckedChangeListener { _, _ -> show() }
         val watch = object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 render()
@@ -2129,7 +2156,7 @@ class CollectorService : AccessibilityService() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         }
         query.addTextChangedListener(watch)
-        count.addTextChangedListener(watch)
+        pasted.addTextChangedListener(watch)
         listOf(fast, detailOnly, directSkills).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
         openGame.setOnCheckedChangeListener { _, _ ->
             follow()
@@ -2153,30 +2180,48 @@ class CollectorService : AccessibilityService() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             try {
                 val m = mode()
-                val list = m < 2
-                uiPrefs.edit().putInt(key("heroMode"), m).apply()
+                val onList = m == 0
+                uiPrefs.edit().putString(
+                    key("heroWay"),
+                    if (!onList) {
+                        "open"
+                    } else if (wholeList()) {
+                        "all"
+                    } else {
+                        "chosen"
+                    }
+                ).apply()
                 if (!skins) {
                     uiPrefs.edit().putBoolean(
                         "fast",
                         fast.isChecked
                     ).putBoolean("detailOnly", detailOnly.isChecked).putBoolean("directSkills", directSkills.isChecked).apply()
                 }
-                if (list) {
+                if (onList) {
                     uiPrefs.edit().putBoolean(
                         "openGame",
                         openGame.isChecked
                     ).putBoolean("checkAccount", checkAccount.isChecked).putBoolean("traceEntry", traceEntry.isChecked).apply()
                 }
-                val entering = list && openGame.isChecked
+                val entering = onList && openGame.isChecked
                 val checking = entering && checkAccount.isChecked && checkAccount.isEnabled
-                val raw = when (m) {
-                    0 -> {
+                val raw = when {
+                    wholeList() -> BuiltInMacros.create(
+                        "Danh sách tướng", BuiltInMacros.ALL, true, fast.isChecked, detailOnly.isChecked,
+                        directSkills.isChecked, entering, checking, traceEntry.isChecked, skins
+                    )
+                    onList -> {
                         val heroes = picked()
                         if (heroes.isEmpty()) {
-                            query.error = "Chọn hoặc gõ ít nhất một tướng"
+                            pasted.error = "Dán, tick hoặc gõ ít nhất một tướng"
                             return@setOnClickListener
                         }
-                        uiPrefs.edit().putString("pickNames", chosen.joinToString("\n")).apply()
+                        if (heroes.size > BuiltInMacros.ALL) {
+                            pasted.error = "Tối đa ${BuiltInMacros.ALL} tướng một lượt"
+                            return@setOnClickListener
+                        }
+                        uiPrefs.edit().putString("pickNames", chosen.joinToString("\n"))
+                            .putString(key("pastedNames"), pasted.text.toString()).apply()
                         BuiltInMacros.named(
                             heroes,
                             fast.isChecked,
@@ -2186,21 +2231,6 @@ class CollectorService : AccessibilityService() {
                             checking,
                             traceEntry.isChecked,
                             skins
-                        )
-                    }
-                    1 -> {
-                        val n = count.text.toString().toIntOrNull() ?: 0
-                        if (n !in
-                            1..BuiltInMacros.ALL
-                        ) {
-                            count.error =
-                                "Nhập số từ 1 đến ${BuiltInMacros.ALL}; ${BuiltInMacros.ALL} là lấy hết danh sách"
-                            return@setOnClickListener
-                        }
-                        uiPrefs.edit().putInt(key("count"), n).apply()
-                        BuiltInMacros.create(
-                            "Danh sách tướng", n, true, fast.isChecked, detailOnly.isChecked,
-                            directSkills.isChecked, entering, checking, traceEntry.isChecked, skins
                         )
                     }
                     else -> BuiltInMacros.create(
@@ -5319,15 +5349,27 @@ class CollectorService : AccessibilityService() {
                         !swipe
                     ) {
                         val defaults = CalibrationCatalog.steps(m.json).firstOrNull { it.action.id == actionId }?.action
-                        // A tap on empty space can land on the hero's model and show him alone: back to the page then.
+                        val alive = { !finished && token == generation }
                         val after = { ok: Boolean ->
-                            if (ok && actionId == "hero.v1.overview" && !teaching) {
-                                heroShown(m, { !finished && token == generation }) { done(true) }
-                            } else {
-                                done(ok)
+                            when {
+                                !ok || teaching -> done(ok)
+                                // A tap on empty space can land on the hero's model and show him alone: back to the page then.
+                                actionId == "hero.v1.overview" -> heroShown(m, alive) { done(true) }
+                                // A busy phone draws the menu and the attributes late, or drops the tap: looked for, tapped again.
+                                actionId == "hero.v1.attributes.open" -> heroMenuShown(alive) { done(true) }
+                                actionId == "hero.v1.attributes.tab" -> heroAttributesShown(alive) { done(true) }
+                                else -> done(true)
                             }
                         }
-                        if (defaults != null) calibratedTouch(defaults) { after(it) } else touchGame(gesture, true) { after(it) }
+                        val touch = {
+                            if (defaults != null) calibratedTouch(defaults) { after(it) } else touchGame(gesture, true) { after(it) }
+                        }
+                        // The tap that closes what lies over the page is left out when nothing does: it could only hit the hero.
+                        if (actionId == "hero.v1.overview" && !teaching) {
+                            heroLook(alive) { page -> if (page?.clean == true) done(true) else touch() }
+                        } else {
+                            touch()
+                        }
                     } else {
                         calibratedTouch(
                             CalibrationAction(
@@ -5703,37 +5745,155 @@ class CollectorService : AccessibilityService() {
         if (macro?.json?.optBoolean("skins") == true) then() else heroSettled(alive, then = then)
 
     /**
-     * A hero just opened from the list: waits until its page has stopped changing, its skill row read the same on two
-     * looks, before the fixed steps (overview, attributes, skills) tap and photograph it. A new hero's art loading, or
-     * a phone busy with animations, can hold the page back for seconds; taps sent before it is ready are lost and
-     * the photos show the wrong screen. Gives up after about ten seconds and goes on, with a line in the log.
+     * A hero just opened from the list: waits until its page is ready before the fixed steps (overview, attributes,
+     * skills) tap and photograph it: on "Chi tiết", nothing over it, its skill row read the same on two looks. A new
+     * hero's page can open with an animation playing full screen, every control hidden but the back arrow, as a skin's
+     * does once chosen ([HeroView.Page.intro]); seen on two looks in a row, one touch at the top middle brings the page
+     * back. A touch that landed on the model and shows the hero alone is undone with the back arrow. Taps sent before
+     * the page is ready are lost or land on the hero: on the user's run of 17/12 the attributes of Hayate, Lữ Bố, Murad
+     * and Nakroth never opened, and the taps meant to close them showed the hero alone. Gives up after
+     * [HERO_SETTLE_LOOKS] looks of a page not yet still, and goes on, with a line in the log.
      */
-    private fun heroSettled(alive: () -> Boolean, looks: Int = 0, previous: SkillRow.Row? = null, then: () -> Unit) {
+    private fun heroSettled(
+        alive: () -> Boolean,
+        looks: Int = 0,
+        previous: SkillRow.Row? = null,
+        intro: Boolean = false,
+        introTaps: Int = 0,
+        then: () -> Unit
+    ) {
         if (!alive()) return
         if (teaching) return then()
+        heroLook(alive) { page ->
+            if (page == null) return@heroLook then()
+            val row = page.skills
+            // The looks at the opening animation are bounded by its touches, not counted with the others.
+            val again = { delay: Long, counted: Boolean, seen: Boolean, taps: Int ->
+                handler.postDelayed({ heroSettled(alive, if (counted) looks + 1 else looks, row, seen, taps, then) }, delay)
+            }
+            when {
+                page.alone && looks < HERO_SETTLE_LOOKS -> {
+                    note("Đang ở chế độ chụp ảnh tướng (chạm trúng tướng); bấm quay lại về trang tướng")
+                    calibratedTouch(heroAction("hero.v1.back")) { ok -> if (ok) again(1200, true, false, introTaps) else then() }
+                }
+                // Seen once: looked at again before the touch, as the page's controls may only be fading in.
+                page.intro && !intro && introTaps < HERO_INTRO_TAPS -> again(600, false, true, introTaps)
+                page.intro && introTaps < HERO_INTRO_TAPS -> {
+                    note("Trang tướng: hoạt cảnh mở đầu đang chiếu toàn màn; chạm để hiện lại giao diện")
+                    touchGame(tapAt(SkinScreens.VIDEO_TAP_X, SkinScreens.VIDEO_TAP_Y), true) { ok ->
+                        if (ok) again(1200, false, false, introTaps + 1) else then()
+                    }
+                }
+                // Not [HeroView.Page.veiled]: a hero not owned may show other buttons there than the ones dimmed by a panel.
+                page.tab == SkinScreens.Tab.DETAILS &&
+                    !page.menu &&
+                    row.centres != null &&
+                    previous?.centres != null &&
+                    row.sameAs(previous) -> then()
+                looks >= HERO_SETTLE_LOOKS -> {
+                    note("Trang tướng tải lâu (máy đang chậm?); vẫn chụp tiếp")
+                    then()
+                }
+                else -> again(600, true, false, introTaps)
+            }
+        }
+    }
+
+    /** The hero page in front, read from a screenshot ([HeroView.read]); null when none could be taken or read. */
+    private fun heroLook(alive: () -> Boolean, then: (HeroView.Page?) -> Unit) {
         grab { b ->
             if (!alive()) {
                 b?.recycle()
                 return@grab
             }
-            if (b == null) return@grab then()
-            val row = try {
-                SkillRow.read(b.width, b.height) { y, line -> b.getPixels(line, 0, b.width, 0, y, b.width, 1) }
-            } catch (e: Throwable) {
-                CrashLog.record(this, "Không đọc được hàng chiêu khi chờ trang tướng", e)
-                null
-            } finally {
-                b.recycle()
-            }
-            when {
-                row?.centres != null && previous?.centres != null && row.sameAs(previous) -> then()
-                looks >= HERO_SETTLE_LOOKS -> {
-                    note("Trang tướng tải lâu (máy đang chậm?); vẫn chụp tiếp")
-                    then()
+            if (b == null) return@grab then(null)
+            io.execute {
+                val page = try {
+                    HeroView.read(b.width, b.height) { y, line -> b.getPixels(line, 0, b.width, 0, y, b.width, 1) }
+                } catch (e: Throwable) {
+                    CrashLog.record(this, "Không đọc được trang tướng", e)
+                    null
+                } finally {
+                    b.recycle()
                 }
-                else -> handler.postDelayed({ heroSettled(alive, looks + 1, row ?: previous, then) }, 600)
+                handler.post { if (alive()) then(page) }
             }
         }
+    }
+
+    /** A tap of the hero page, where the user placed it ([CalibrationCatalog]) or at its default place. */
+    private fun heroAction(id: String): CalibrationAction =
+        macro?.let { m -> CalibrationCatalog.steps(m.json).firstOrNull { it.action.id == id }?.action }
+            ?: when (id) {
+                "hero.v1.attributes.open" -> CalibrationAction(id, "Tướng: mở thuộc tính", listOf(CalibrationPoint(.095, .89)))
+                "hero.v1.attributes.tab" -> CalibrationAction(id, "Tướng: bảng thuộc tính", listOf(CalibrationPoint(.125, .765)))
+                "hero.v1.overview" -> CalibrationAction(id, "Tướng: tổng quan", listOf(CalibrationPoint(.60, .82)))
+                else -> CalibrationAction("hero.v1.back", "Tướng: quay lại", listOf(CalibrationPoint(HeroGrid.BACK_X, HeroGrid.BACK_Y)))
+            }
+
+    /**
+     * After the tap on the "Chi tiết" button: its menu ("Đặc biệt", "Thuộc tính") shown, looked for a few times as a
+     * busy phone may draw it late; if it never comes, the button is tapped once more.
+     */
+    private fun heroMenuShown(alive: () -> Boolean, looks: Int = 0, taps: Int = 0, then: () -> Unit) {
+        handler.postDelayed({
+            if (!alive()) return@postDelayed
+            heroLook(alive) { page ->
+                when {
+                    page == null || page.menu || page.veiled || page.alone -> then()
+                    looks < HERO_PANEL_LOOKS -> heroMenuShown(alive, looks + 1, taps, then)
+                    taps < 1 -> {
+                        note("Menu Chi tiết của tướng chưa mở; bấm lại nút Chi tiết")
+                        calibratedTouch(heroAction("hero.v1.attributes.open")) { ok ->
+                            if (ok) heroMenuShown(alive, 0, taps + 1, then) else then()
+                        }
+                    }
+                    else -> then()
+                }
+            }
+        }, 500L)
+    }
+
+    /**
+     * After the tap on "Thuộc tính": the attributes over the page, told by the page's buttons at the bottom right
+     * going dim ([HeroView.Page.veiled]). Looked for a few times; then "Thuộc tính" is tapped again while the menu
+     * shows, or the "Chi tiết" button and "Thuộc tính" when the menu has gone, at most [HERO_PANEL_TAPS] times. The
+     * attributes photo is taken anyway after that, with a line in the log.
+     */
+    private fun heroAttributesShown(alive: () -> Boolean, looks: Int = 0, taps: Int = 0, then: () -> Unit) {
+        handler.postDelayed({
+            if (!alive()) return@postDelayed
+            heroLook(alive) { page ->
+                val retry = { heroAttributesShown(alive, 0, taps + 1, then) }
+                when {
+                    page == null || page.veiled -> then()
+                    looks < HERO_PANEL_LOOKS -> heroAttributesShown(alive, looks + 1, taps, then)
+                    taps >= HERO_PANEL_TAPS -> {
+                        note("Không mở được bảng thuộc tính của tướng sau $taps lần bấm lại; vẫn chụp tiếp")
+                        then()
+                    }
+                    page.alone -> {
+                        note("Đang ở chế độ chụp ảnh tướng (chạm trúng tướng); bấm quay lại rồi mở lại bảng thuộc tính")
+                        calibratedTouch(heroAction("hero.v1.back")) { ok ->
+                            if (ok) heroAttributesShown(alive, HERO_PANEL_LOOKS, taps + 1, then) else then()
+                        }
+                    }
+                    page.menu -> {
+                        note("Bảng thuộc tính của tướng chưa mở; bấm lại Thuộc tính")
+                        calibratedTouch(heroAction("hero.v1.attributes.tab")) { ok -> if (ok) retry() else then() }
+                    }
+                    else -> {
+                        note("Menu Chi tiết đã đóng mà bảng thuộc tính chưa mở; bấm lại nút Chi tiết rồi Thuộc tính")
+                        calibratedTouch(heroAction("hero.v1.attributes.open")) { ok ->
+                            if (!ok) return@calibratedTouch then()
+                            heroMenuShown(alive, 0, 1) {
+                                calibratedTouch(heroAction("hero.v1.attributes.tab")) { tapped -> if (tapped) retry() else then() }
+                            }
+                        }
+                    }
+                }
+            }
+        }, if (looks == 0) 700L else 600L)
     }
 
     private fun pick(

@@ -1,4 +1,15 @@
-# AOV Mobile Collector — v0.13.74
+# AOV Mobile Collector — v0.13.76
+
+## v0.13.76: Trang phục không dừng ở Zip, chụp tướng chờ trang tải xong, chọn tướng bằng danh sách dán
+
+Ba file ZIP người dùng gửi ngày 18/12/2026 (lượt chạy ngày 17/12).
+
+- **Trang phục tướng dừng ở Zip:** trang phục "Cá siêu quậy" màu cam làm nền dưới tab Chi tiết cũng ánh vàng, nên gạch xám dưới Chi tiết đọc ra 0.42 vàng và app tưởng game đã rời tab Tr.phục ("Chọn trang phục 3 xong thì game rời tab Tr.phục"); bấm Tiếp tục cũng dừng lại ở "Không mở được tab Tr.phục". Khi màu chưa đủ rõ, app giờ so mỗi gạch với nền ngay trên và dưới nó: gạch của tab đang mở làm sáng đỏ và lục hơn hẳn lam (vàng), gạch kia làm sáng đều (xám). Trên 112 ảnh có tab của các lượt 13/12, 17/12 và ảnh kiểm thử, tab đang mở luôn đọc đúng; 23 ảnh không có tab (danh sách tướng, hoạt cảnh, danh sách hiệu ứng dài) không bị nhận nhầm.
+- **Chụp tướng chờ trang tải xong:** mở một tướng mới, game có thể chiếu hoạt cảnh toàn màn hoặc cho tướng bước ra trong vài giây, trong lúc đó lần chạm bị mất hoặc trúng tướng (Hayate, Lữ Bố, Murad, Nakroth của lượt 17/12: ảnh thuộc tính chỉ có menu "Đặc biệt / Thuộc tính", rồi lần chạm đóng menu mở chế độ chụp ảnh tướng). Giờ app chỉ bắt đầu khi thấy tab Chi tiết, hàng chiêu đứng yên qua hai lần nhìn và không có gì che trang; thấy hoạt cảnh toàn màn hai lần liền thì chạm ở giữa phía trên màn như với trang phục, thấy chế độ chụp ảnh tướng thì bấm quay lại.
+- **Mở bảng thuộc tính chắc hơn:** sau khi bấm nút Chi tiết, app chờ menu hiện (bấm lại một lần nếu không hiện); sau khi bấm Thuộc tính, app chờ bảng thuộc tính phủ lên trang (các nút Ảnh, Thử, Trang bị, Tự th.lập mờ đi). Chưa thấy thì bấm lại Thuộc tính khi menu còn, hoặc bấm lại nút Chi tiết rồi Thuộc tính khi menu đã đóng, tối đa 2 lần, rồi vẫn chụp và ghi chú.
+- **Không chạm thừa:** lần chạm "về tổng quan" (giữa dưới màn, chỗ chân tướng hay đứng) giờ chỉ được gửi khi có bảng hay menu đang mở; trang đã gọn thì bỏ qua, nên không còn chạm trúng tướng khi không cần.
+- **Chọn tướng:** "Theo tên tướng" và "Các ô đầu danh sách" gộp thành một cách **Danh sách tướng**: **Tất cả tướng** (từ đầu đến cuối danh sách) hoặc **Các tướng chọn**. Các tướng chọn nhận danh sách tên dán dạng chữ, ví dụ danh sách tướng của một bản cập nhật: mỗi dòng một tướng hoặc cách nhau bởi dấu phẩy, "và"; số thứ tự, gạch đầu dòng, ghi chú trong ngoặc hay sau dấu hai chấm được bỏ qua, dòng tiêu đề kết thúc bằng ":" cũng vậy. Tên viết khác một chữ hay không dấu được đổi về tên đã lưu từ lượt trước; tên chưa gặp bao giờ được nêu ra để xem lại chính tả. Vẫn tick được tên đã lưu hoặc gõ tên rồi Thêm như trước. Áp dụng cho cả Lấy thông tin tướng và Trang phục tướng.
+- Kiểm thử: ảnh của người dùng (đã che UID) `skin-warm.jpg` (Zip), `hero-page.jpg`, `hero-attributes.jpg`, `hero-menu.jpg` (Biron, Hayate); `HeroListTest` cho danh sách dán.
 
 ## v0.13.74: Trang bị: chụp từng món của cửa hàng
 
@@ -677,7 +688,7 @@ App thử nghiệm Android 11+ để chụp dữ liệu menu Liên Quân VN bằ
 1. Bấm **Trợ năng** trên header và bật AOV Collector trong cài đặt hệ thống.
 2. Bấm **Bảng nổi**, mở game thủ công và vào màn hình tướng.
 3. Mở danh sách macro trên bảng nổi; tìm tên có dấu hoặc không dấu.
-4. Chọn **Lấy thông tin tướng**, rồi chọn cách lấy: **Theo tên tướng** (tick các tướng đã lưu hoặc gõ tên), **Các ô đầu danh sách** (số ô cần thu thập) hoặc **Tướng đang mở**. Với hai cách đầu, tick **Tự mở game** để app tự mở Liên Quân, đóng popup sự kiện và vào danh sách tướng.
+4. Chọn **Lấy thông tin tướng**, rồi chọn cách lấy: **Danh sách tướng** (**Tất cả tướng**, hoặc **Các tướng chọn**: dán danh sách tên dạng chữ, tick tên đã lưu hoặc gõ tên) hoặc **Tướng đang mở**. Với Danh sách tướng, app tự mở Liên Quân, đóng popup sự kiện và vào danh sách tướng.
 5. Bấm **Chạy**. Nút đổi thành **Tạm dừng**, rồi **Tiếp tục**. **Dừng** kết thúc lượt và giữ ảnh.
 6. **Chụp** lưu ảnh thủ công. Nút **Ảnh** có icon lịch sử mở bảng tiến trình bên phải: ảnh thu nhỏ của lượt hiện tại theo thứ tự, tên như violet-1, violet-2, trạng thái đang lưu/đã lưu/lỗi và tiến độ ảnh gốc, Drive. Bấm ảnh để mở lớn, dùng Trước/Sau hoặc vuốt để đổi ảnh, +/− hoặc chụm hai ngón để phóng to. Chép ảnh để dán sang app khác. Chọn nhiều ảnh → Xuất để lưu ZIP. Kéo tiêu đề để di chuyển, × để đóng riêng. Bảng có ước lượng thời gian từ các lượt đã hoàn tất cùng tác vụ. [Chi tiết bảng tiến trình](docs/CAPTURE_PROGRESS.md). **Về app** tạm dừng và mở lịch sử. **Đóng** tạm dừng và ẩn bảng. Dấu **−** thu gọn, vẫn chạy.
 7. Trong lịch sử, mở thư mục để xem ảnh; bấm **Chọn** hoặc nhấn giữ để chọn nhiều, **Lưu ZIP** hoặc **Xóa**. Menu từng mục có đổi tên. File ZIP lưu ra chứa các ZIP nhỏ dưới 450 MB, xếp theo chữ cái.

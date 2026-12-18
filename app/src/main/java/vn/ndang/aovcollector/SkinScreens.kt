@@ -36,6 +36,12 @@ object SkinScreens {
     private const val SKINS_LEFT = .167
     private const val SKINS_RIGHT = .250
 
+    /** For [lit]: the rows compared with the line's, above and below it (pixels of 1080), and how much a line lifts. */
+    private const val LINE_GAP = 10
+    private const val LINE_LIFT = 15
+    private const val WARM = 30
+    private const val COOL = 20
+
     /** The two columns of square pictures: left edges, size, and the distance between one row and the next. */
     private val COLUMN_LEFT = doubleArrayOf(233.0 / 2400, 402.0 / 2400)
     private const val CELL_WIDTH = 134.0 / 2400
@@ -255,7 +261,11 @@ object SkinScreens {
 
     private fun cream(p: Int) = r(p) > 200 && g(p) > 190 && b(p) > 150
 
-    /** The open tab: the one whose stretch of the line under the tabs is gold while the other's is not. */
+    /**
+     * The open tab: the one whose stretch of the line under the tabs is gold while the other's is not. Over warm art
+     * the colours alone do not tell it ([lit]); then it is the line that brightens its picture in gold over the one
+     * that brightens it in grey.
+     */
     private fun tab(image: Rows): Tab? {
         var details = 0.0
         var skins = 0.0
@@ -266,8 +276,62 @@ object SkinScreens {
         return when {
             skins >= .5 && details < .2 -> Tab.SKINS
             details >= .5 && skins < .2 -> Tab.DETAILS
+            else -> lit(image)
+        }
+    }
+
+    /**
+     * The open tab told by how each tab's line changes the picture under it. Zip's skin "Cá siêu quậy" (the user's
+     * run of 17/12) is orange: under "Chi tiết" its art came out gold enough for the grey line there to read 0.42
+     * gold, and the run stopped as if the game had left "Tr.phục". Its row under the lines, against the rows
+     * [LINE_GAP] above and below: the gold line lifts red and green 65 and 82 and blue 25 (warmth 49), the grey line
+     * 22, 31 and 35 (warmth -9). On the 112 photos with tabs of the runs of 13/12 and 17/12 and of the tests, the
+     * open tab's line lifts the picture by 23 or more with warmth 49 or more, the other's by 21 or more with warmth 12
+     * or less; on the 23 without (the hero list, the skin animation, the tall effect list) no line passes for gold.
+     */
+    private fun lit(image: Rows): Tab? {
+        val details = lift(image, DETAILS_LEFT, DETAILS_RIGHT) ?: return null
+        val skins = lift(image, SKINS_LEFT, SKINS_RIGHT) ?: return null
+
+        fun gold(l: IntArray) = l[0] >= LINE_LIFT && l[1] >= WARM
+
+        fun grey(l: IntArray) = l[0] >= LINE_LIFT && l[1] < COOL
+        return when {
+            gold(skins) && grey(details) -> Tab.SKINS
+            gold(details) && grey(skins) -> Tab.DETAILS
             else -> null
         }
+    }
+
+    /**
+     * The row of the line under a tab between [left] and [right], where the picture is brightest against the rows
+     * [LINE_GAP] above and below it, as [brightening, warmth]: warmth is how much more red and green than blue rise.
+     */
+    private fun lift(image: Rows, left: Double, right: Double): IntArray? {
+        val gap = maxOf(4, (LINE_GAP * image.sy).roundToInt())
+        val xs = image.x(left) until image.x(right) step 2
+        val n = xs.count()
+        if (n == 0) return null
+        var best: IntArray? = null
+        for (y in image.y(LINE_TOP)..image.y(LINE_BOTTOM)) {
+            val row = image.row(y)
+            val above = image.row(y - gap)
+            val below = image.row(y + gap)
+            var dr = 0
+            var dg = 0
+            var db = 0
+            for (x in xs) {
+                dr += 2 * r(row[x]) - r(above[x]) - r(below[x])
+                dg += 2 * g(row[x]) - g(above[x]) - g(below[x])
+                db += 2 * b(row[x]) - b(above[x]) - b(below[x])
+            }
+            val lr = dr / (2.0 * n)
+            val lg = dg / (2.0 * n)
+            val lb = db / (2.0 * n)
+            val bright = ((299 * lr + 587 * lg + 114 * lb) / 1000).roundToInt()
+            if (best == null || bright > best[0]) best = intArrayOf(bright, ((lr + lg) / 2 - lb).roundToInt())
+        }
+        return best
     }
 
     private fun share(image: Rows, y: Int, left: Double, right: Double): Double {
