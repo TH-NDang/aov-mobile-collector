@@ -72,10 +72,7 @@ internal data class PanelState(
  * what the run is doing; then one main button and one small one. Everything that needs more room opens in the box
  * beside it ([SideSheet]), never inside it.
  */
-internal class FloatingPanel private constructor(
-    private val context: Context,
-    private val actions: Actions
-) {
+internal class FloatingPanel private constructor(private val context: Context, private val actions: Actions) {
     companion object {
         /** Built in the look of the views over the game. */
         fun create(context: Context, actions: Actions) = Ui.overGame { FloatingPanel(context, actions) }
@@ -83,12 +80,19 @@ internal class FloatingPanel private constructor(
 
     interface Actions {
         fun choose()
+
         fun photos()
+
         fun settings()
+
         fun collapse()
+
         fun primary()
+
         fun stop()
+
         fun capture()
+
         fun viewPhotos()
     }
 
@@ -147,19 +151,19 @@ internal class FloatingPanel private constructor(
                 setBounds(0, 0, dp(14), dp(14))
             }?.let { setCompoundDrawables(it, null, null, null) }
         }
-        head.addView(grip, LinearLayout.LayoutParams(0, dp(40), 1f))
+        head.addView(grip, LinearLayout.LayoutParams(0, dp(48), 1f))
 
         fun headAction(icon: Int, description: String, action: () -> Unit) {
             head.addView(
                 Ui.iconButton(context, icon, description, Ui.ink, action).apply {
-                    val pad = dp(10)
+                    val pad = dp(14)
                     setPadding(pad, pad, pad, pad)
                 },
-                LinearLayout.LayoutParams(dp(40), dp(40))
+                LinearLayout.LayoutParams(dp(48), dp(48))
             )
         }
         headAction(R.drawable.ic_panel_photos, "Mở hoặc đóng tiến trình ảnh") { actions.photos() }
-        headAction(R.drawable.ic_panel_settings, "Cài đặt") { actions.settings() }
+        headAction(R.drawable.ic_panel_settings, "Mở cài đặt nhanh") { actions.settings() }
         headAction(R.drawable.ic_panel_collapse, "Thu gọn bảng nổi") { actions.collapse() }
         view.addView(head)
 
@@ -304,15 +308,16 @@ internal class FloatingPanel private constructor(
         tag = name
     }
 
-    private fun square(icon: Int, description: String, action: () -> Unit) = Ui.iconButton(context, icon, description, Ui.ink, action).apply {
-        val pad = dp(13)
-        setPadding(pad, pad, pad, pad)
-        background = android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(Color.argb(40, 255, 255, 255)),
-            Ui.shape(faint, dp(12), Color.argb(34, 255, 255, 255)),
-            Ui.shape(Color.WHITE, dp(12))
-        )
-    }
+    private fun square(icon: Int, description: String, action: () -> Unit) =
+        Ui.iconButton(context, icon, description, Ui.ink, action).apply {
+            val pad = dp(13)
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(Color.argb(40, 255, 255, 255)),
+                Ui.shape(faint, dp(12), Color.argb(34, 255, 255, 255)),
+                Ui.shape(Color.WHITE, dp(12))
+            )
+        }
 
     private fun show(v: View, on: Boolean) {
         v.visibility = if (on) View.VISIBLE else View.GONE

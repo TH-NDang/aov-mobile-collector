@@ -86,7 +86,12 @@ internal class EventInviteDialog(
         } else {
             null
         }
-        (presets.firstOrNull { it.second == saved }?.first ?: if (saved is EventCodeRecipe.Field) other else presets.first().first).isChecked = true
+        (
+            presets.firstOrNull {
+                it.second == saved
+            }?.first ?: if (saved is EventCodeRecipe.Field) other else presets.first().first
+            ).isChecked =
+            true
         custom.visibility = if (other.isChecked) View.VISIBLE else View.GONE
         choices.setOnCheckedChangeListener { _, _ -> custom.visibility = if (other.isChecked) View.VISIBLE else View.GONE }
         body.addView(Ui.section(c, "Tài khoản"))

@@ -15,8 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.RadioButton
+import android.widget.Switch
 import java.util.concurrent.atomic.AtomicReference
 
 /** Real overlay and SystemUI input, gated by the positively identified offline game fixture. */
@@ -28,7 +28,7 @@ internal object QuickSettingsSmoke {
         // Never interrupt a real or paused run to make a smoke test fit its preconditions.
         main(test) {
             check(!service.isWorking && invoke("canStop") == false && field("teaching").getBoolean(service).not())
-            check(field("activeDialog").get(service) == null && field("macroPicker").get(service) == null)
+            check(field("activeDialog").get(service) == null && (field("sideSheet").get(service) as SideSheet?)?.isOpen != true)
             check(!field("libraryBusy").getBoolean(service))
             check(service.captureProgressView == null)
         }
@@ -40,7 +40,7 @@ internal object QuickSettingsSmoke {
         val oldCollector = collector.all.toMap()
         val file = MacroStore.current(service)
         val oldMacro = if (file.exists()) file.readBytes() else null
-        val stateNames = listOf("compact", "quickSettingsOpen", "selectionCache", "selectionStamp", "busy", "teaching", "libraryBusy")
+        val stateNames = listOf("compact", "selectionCache", "selectionStamp", "busy", "teaching", "libraryBusy")
         val oldState = main(test) { stateNames.associateWith { field(it).get(service) } }
         val hadPanel = main(test) { service.panelView != null }
         val oldParams = main(test) {
@@ -55,28 +55,39 @@ internal object QuickSettingsSmoke {
 
         fun nodes(): List<View> = main(test) { descendants(checkNotNull(service.panelView)) }
 
-        fun button(label: String) = nodes().filterIsInstance<Button>().single { it.text.toString() == label }
+        // The box beside the panel, where the settings open ("Hộp bên cạnh bảng", owner 2026-12-19).
+        fun sheet() = main(test) { field("sideSheet").get(service) as SideSheet? }
 
-        fun checkbox(label: String) = nodes().filterIsInstance<CheckBox>().single { it.text.toString() == label }
+        fun boxView(): View? = main(test) { sheet()?.view }
 
-        fun build(variant: GameVariant) = nodes().filterIsInstance<RadioButton>().single { it.text.toString() == variant.label }
+        fun box(): List<View> = main(test) { boxView()?.let(::descendants).orEmpty() }
 
-        fun clickDescription(description: String) {
-            val view = nodes().single { it.contentDescription?.toString() == description }
-            waitFor("Panel control did not lay out") { main(test) { view.isShown && view.width > 0 && view.height > 0 } }
+        fun settingsShown() = main(test) { sheet()?.let { it.isOpen && it.page?.title == FloatingQuickSettings.TITLE } == true }
+
+        fun toggle(label: String) = box().filterIsInstance<Switch>().single { it.text.toString() == label }
+
+        fun row(description: String) = box().single { it.contentDescription?.toString() == description }
+
+        fun build(variant: GameVariant) =
+            box().filterIsInstance<RadioButton>().single { it.contentDescription?.toString() == "Bản game: ${variant.label}" }
+
+        fun tapView(view: View) {
+            waitFor("Control did not lay out") { main(test) { view.isShown && view.width > 0 && view.height > 0 } }
             val rect = main(test) { bounds(view) }
             tap(automation, rect)
             test.waitForIdleSync()
         }
 
+        fun clickDescription(description: String) = tapView(nodes().single { it.contentDescription?.toString() == description })
+
         fun open() {
             clickDescription("Mở cài đặt nhanh")
-            waitFor("Gear did not open settings") { nodes().filterIsInstance<CheckBox>().size == 2 }
+            waitFor("Gear did not open settings") { settingsShown() && box().filterIsInstance<Switch>().size == 3 }
         }
 
         fun close() {
-            main(test) { check(button("Đóng cài đặt").performClick()) }
-            waitFor("Close did not return to toolbar") { nodes().none { it is CheckBox } }
+            tapView(box().single { it.contentDescription?.toString() == "Đóng hộp" })
+            waitFor("Close did not close the box") { main(test) { sheet()?.isOpen != true && boxView() == null } }
         }
 
         fun assertWindow() {
@@ -89,12 +100,21 @@ internal object QuickSettingsSmoke {
                 check(params.width > 0 && params.height == WindowManager.LayoutParams.WRAP_CONTENT)
                 val display = checkNotNull(service.getSystemService(WindowManager::class.java)).currentWindowMetrics.bounds
                 val rect = bounds(panel)
-                check(rect.width() < display.width() && rect.height() < display.height()) { "Settings became a full-screen interceptor" }
-                check(display.contains(rect)) { "Settings escaped the display bounds" }
+                check(rect.width() < display.width() && rect.height() < display.height()) { "Panel became a full-screen interceptor" }
+                check(display.contains(rect)) { "Panel escaped the display bounds" }
+                val shown = sheet()?.view ?: return@main
+                val boxParams = shown.layoutParams as WindowManager.LayoutParams
+                check(boxParams.type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+                check(boxParams.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) { "Settings box took the keys from the game" }
+                check(boxParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL != 0)
+                val boxRect = bounds(shown)
+                check(boxRect.width() < display.width()) { "Settings box became a full-screen interceptor" }
+                check(display.contains(boxRect)) { "Settings box escaped the display bounds" }
+                check(!Rect.intersects(rect, boxRect)) { "Settings box covers the panel" }
             }
         }
-        val smart = "Nhận diện sảnh đang mở"
-        val debug = "Hiện điểm chạm và đường vuốt"
+        val smart = "Nhận diện sảnh"
+        val debug = "Hiện điểm chạm"
         try {
             automation.serviceInfo = automation.serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -110,9 +130,8 @@ internal object QuickSettingsSmoke {
             waitFor("Expanded toolbar did not lay out") { main(test) { service.panelView?.height?.let { it > 0 } == true } }
             assertWindow()
             val headerDescriptions = listOf(
-                "Mở cài đặt nhanh",
-                "Chỉnh từng bước",
                 "Mở hoặc đóng tiến trình ảnh",
+                "Mở cài đặt nhanh",
                 "Thu gọn bảng nổi"
             )
             main(test) {
@@ -127,12 +146,16 @@ internal object QuickSettingsSmoke {
                     rectangles.drop(at + 1).forEach { check(!Rect.intersects(rect, it)) { "Header actions overlap" } }
                 }
                 check(nodes().filterIsInstance<Button>().none { it.text.toString() in listOf("Cài đặt", "Chỉnh từng bước") })
-                // The pencil retains showCalibration's busy guard rather than starting a competing action.
-                field("busy").setBoolean(service, true)
+                check(nodes().none { it.contentDescription?.toString() == "Chỉnh từng bước" }) { "Step editor is back in the panel head" }
             }
-            clickDescription("Chỉnh từng bước")
+            // The step editor lives in the settings and keeps showCalibration's busy guard.
+            open()
+            assertWindow()
+            main(test) { field("busy").setBoolean(service, true) }
+            tapView(row("Chỉnh từng bước"))
+            waitFor("Step editor row did not close the box") { main(test) { sheet()?.isOpen != true } }
             main(test) {
-                check(!field("teaching").getBoolean(service)) { "Pencil started teaching while an action was busy" }
+                check(!field("teaching").getBoolean(service)) { "Step editor started teaching while an action was busy" }
                 field("busy").setBoolean(service, false)
             }
             clickDescription("Mở hoặc đóng tiến trình ảnh")
@@ -160,41 +183,53 @@ internal object QuickSettingsSmoke {
             val previousSmart = ui.getBoolean("smartGameEntry", true)
             val previousDebug = ui.getBoolean(GestureDebugOverlay.PREFERENCE, false)
             main(test) {
-                check(checkbox(smart).isEnabled && button("Tài khoản").isEnabled)
+                check(toggle(smart).isEnabled && row("Quản lý tài khoản").isEnabled)
                 check(GameVariant.values().all { build(it).isEnabled && build(it).isChecked == (it == GameVariant.chosen(ui)) })
-                checkbox(smart).performClick()
-                checkbox(debug).performClick()
+                toggle(smart).performClick()
+                toggle(debug).performClick()
             }
             val smartValue = ui.getBoolean("smartGameEntry", true)
             val debugValue = ui.getBoolean(GestureDebugOverlay.PREFERENCE, false)
             check(smartValue != previousSmart && debugValue != previousDebug) { "Settings toggles were not persisted" }
-            val detachedSmart = checkbox(smart)
-            val detachedDebug = checkbox(debug)
-            val detachedClose = button("Đóng cài đặt")
+            val detachedSmart = toggle(smart)
+            val detachedDebug = toggle(debug)
+            val detachedClose = box().single { it.contentDescription?.toString() == "Đóng hộp" }
             close()
             main(test) {
                 detachedSmart.isChecked = !smartValue
                 detachedDebug.isChecked = !debugValue
                 detachedClose.performClick()
-                check(ui.getBoolean("smartGameEntry", true) == smartValue)
-                check(ui.getBoolean(GestureDebugOverlay.PREFERENCE, false) == debugValue)
+                check(ui.getBoolean("smartGameEntry", true) == smartValue) { "Closed settings still wrote the lobby choice" }
+                check(ui.getBoolean(GestureDebugOverlay.PREFERENCE, false) == debugValue) { "Closed settings still wrote touch marks" }
             }
             open()
             main(test) {
-                val current = service.panelView
+                val current = boxView()
                 detachedClose.performClick()
-                check(service.panelView === current) { "Stale close dismissed a newer settings session" }
-                check(checkbox(smart).isChecked == smartValue)
-                check(checkbox(debug).isChecked == debugValue)
+                check(sheet()?.isOpen == true && boxView() === current) { "Stale close dismissed a newer settings box" }
+                check(toggle(smart).isChecked == smartValue)
+                check(toggle(debug).isChecked == debugValue)
+            }
+            // A shown switch rechecks eligibility at the change, and puts a refused change back once.
+            main(test) {
+                field("busy").setBoolean(service, true)
+                toggle(smart).isChecked = !smartValue
+                check(ui.getBoolean("smartGameEntry", true) == smartValue) { "Lobby choice changed during an action" }
+            }
+            waitFor("Refused lobby change was not put back") { main(test) { toggle(smart).isChecked == smartValue } }
+            SystemClock.sleep(300)
+            main(test) {
+                check(toggle(smart).isChecked == smartValue) { "Refused lobby change kept flipping" }
+                field("busy").setBoolean(service, false)
             }
             // Detached callbacks must recheck current eligibility rather than trusting an old enabled widget.
-            val staleSmart = checkbox(smart)
+            val staleSmart = toggle(smart)
             val chosenBuild = GameVariant.chosen(ui)
             val staleBuild = build(GameVariant.values().first { it != chosenBuild })
             main(test) { field("busy").setBoolean(service, true) }
             rebuild()
             main(test) {
-                check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled)
+                check(!toggle(smart).isEnabled && !row("Quản lý tài khoản").isEnabled) { "Settings box still editable during an action" }
                 check(GameVariant.values().none { build(it).isEnabled }) { "Game build changeable during an action" }
                 staleSmart.isChecked = !smartValue
                 check(ui.getBoolean("smartGameEntry", true) == smartValue) { "Stale toggle reinterpreted an active run" }
@@ -206,7 +241,7 @@ internal object QuickSettingsSmoke {
                 .putInt("step", 0).putBoolean("stopped", false).commit()
             rebuild()
             main(test) {
-                check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled)
+                check(!toggle(smart).isEnabled && !row("Quản lý tài khoản").isEnabled)
                 check(GameVariant.values().none { build(it).isEnabled }) { "Game build changeable with a paused run" }
             }
             collector.edit().clear().commit()
@@ -214,11 +249,12 @@ internal object QuickSettingsSmoke {
                 main(test) { field(blocked).setBoolean(service, true) }
                 rebuild()
                 main(test) {
-                    check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled)
+                    check(!toggle(smart).isEnabled && !row("Quản lý tài khoản").isEnabled)
                     field(blocked).setBoolean(service, false)
                 }
             }
             rebuild()
+            main(test) { check(toggle(smart).isEnabled) { "Settings stayed locked after the action ended" } }
             close()
             val expandedWidth = main(test) { checkNotNull(service.panelView).width }
             clickDescription("Thu gọn bảng nổi")
@@ -244,7 +280,7 @@ internal object QuickSettingsSmoke {
             assertWindow()
             clickDescription("Mở bảng điều khiển thu thập")
             waitFor("Expanded toolbar did not restore header actions") {
-                nodes().count { it.contentDescription?.toString() in headerDescriptions } == 4
+                nodes().count { it.contentDescription?.toString() in headerDescriptions } == headerDescriptions.size
             }
             open()
             assertWindow()
@@ -257,19 +293,27 @@ internal object QuickSettingsSmoke {
                     assertWindow()
                     val nav = navigationBounds(automation, navigation)
                     check(!Rect.intersects(main(test) { bounds(checkNotNull(service.panelView)) }, nav))
+                    boxView()?.let { shown ->
+                        check(!Rect.intersects(main(test) { bounds(shown) }, nav)) { "Settings box covers $navigation" }
+                    }
                     tap(automation, nav)
                     waitFor("Real $navigation touch was intercepted by the floating panel") {
                         main(test) { service.foreground().let { it != null && it != CollectorService.GAME && it != service.packageName } }
                     }
-                    if (settingsOpen) close() else clickDescription("Mở bảng điều khiển thu thập")
+                    if (settingsOpen) {
+                        if (main(test) { sheet()?.isOpen == true }) close()
+                    } else {
+                        clickDescription("Mở bảng điều khiển thu thập")
+                    }
                 }
             }
             open()
-            val hiddenSmart = checkbox(smart)
-            val hiddenDebug = checkbox(debug)
-            val hiddenClose = button("Đóng cài đặt")
+            val hiddenSmart = toggle(smart)
+            val hiddenDebug = toggle(debug)
+            val hiddenClose = box().single { it.contentDescription?.toString() == "Đóng hộp" }
             main(test) {
                 invoke("hidePanel")
+                check(sheet()?.isOpen != true) { "Hiding the panel left the settings box open" }
                 hiddenSmart.isChecked = !smartValue
                 hiddenDebug.isChecked = !debugValue
                 hiddenClose.performClick()
@@ -396,7 +440,9 @@ internal object QuickSettingsSmoke {
                 }
             }
             // Immediate settings deliberately have no staged Save/Cancel lifecycle to replay.
-            check(nodes().filterIsInstance<Button>().none { it.text.toString() in listOf("Lưu", "Hủy") })
+            open()
+            check((nodes() + box()).filterIsInstance<Button>().none { it.text.toString() in listOf("Lưu", "Hủy") })
+            close()
         } catch (error: Throwable) {
             failure = error
             throw error

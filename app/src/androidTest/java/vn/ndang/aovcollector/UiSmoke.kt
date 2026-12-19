@@ -1465,7 +1465,7 @@ class UiSmoke : Instrumentation() {
             waitFor("Learned duration missing from floating controller") {
                 automation.windows.mapNotNull {
                     it.root
-                }.any { it.findAccessibilityNodeInfosByText("Ước tính thu thập ~2:30").isNotEmpty() }
+                }.any { it.findAccessibilityNodeInfosByText("Khoảng 3 phút").isNotEmpty() }
             }
             timingPrefs.edit().remove(
                 RunTimes.task(timingMacro.timingHash)
@@ -1504,13 +1504,17 @@ class UiSmoke : Instrumentation() {
                     )
                     service!!.start()
                 }
-                waitFor("Missing account silently disabled UID verification") { window("Chưa có tài khoản đã lưu") != null }
-                press("Chưa có tài khoản đã lưu", "Hủy")
+                val title = CollectorService.RUN_ACCOUNT_TITLE
+                waitFor("Missing account silently disabled UID verification") { window(title) != null }
+                check(window(title)!!.findAccessibilityNodeInfosByText("Quản lý tài khoản").isNotEmpty()) { "Missing account setup path" }
+                window(title)!!.findAccessibilityNodeInfosByText("Đóng hộp").first { it.contentDescription?.toString() == "Đóng hộp" }
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                waitForIdleSync()
+                waitFor("Account box did not close") { window(title) == null }
                 val a = Accounts.save(targetContext, "17514483308299377", "a@example.com", "password-a", label = "Tài khoản A")
                 val b = Accounts.save(targetContext, "17514483308299378", "b@example.com", "password-b", label = "Tài khoản B")
                 Accounts.select(targetContext, a)
                 runOnMainSync { service!!.start() }
-                val title = "Chọn tài khoản cho lượt chạy"
                 waitFor("Run did not offer the account picker") { window(title) != null }
                 press(title, Accounts.list(targetContext).first { it.id == b }.caption)
                 snap("01d-account-picker")
@@ -1567,9 +1571,8 @@ class UiSmoke : Instrumentation() {
                 waitForIdleSync()
                 SystemClock.sleep(500)
                 val node = automation.windows.mapNotNull { it.root }.flatMap {
-                    it.findAccessibilityNodeInfosByText("Lấy thông tin tướng") +
-                        it.findAccessibilityNodeInfosByText("Đóng danh sách")
-                }.firstOrNull { it.contentDescription?.toString() == "Chọn macro, có tìm kiếm" }
+                    it.findAccessibilityNodeInfosByText("Chọn việc")
+                }.firstOrNull { it.contentDescription?.toString()?.startsWith("Chọn việc") == true }
                     ?: error("Missing chooser button")
                 check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 waitForIdleSync()
@@ -1585,8 +1588,8 @@ class UiSmoke : Instrumentation() {
             snap("02-task-picker")
             runOnMainSync {
                 val service = CollectorService.current ?: error("Task picker service missing")
-                val pickerField = CollectorService::class.java.getDeclaredField("macroPicker").apply { isAccessible = true }
-                val picker = pickerField.get(service) as? android.view.ViewGroup ?: error("Task picker missing")
+                val sheetField = CollectorService::class.java.getDeclaredField("sideSheet").apply { isAccessible = true }
+                val box = (sheetField.get(service) as? SideSheet)?.view as? android.view.ViewGroup ?: error("Task box missing")
 
                 fun descendants(view: View): List<View> = listOf(view) +
                     if (view is android.view.ViewGroup) {
@@ -1596,39 +1599,25 @@ class UiSmoke : Instrumentation() {
                     } else {
                         emptyList()
                     }
-                val list = descendants(picker).filterIsInstance<android.widget.ListView>().single()
-                check(list.width > 0) { "Task list was not laid out" }
+                check(box.width > 0) { "Task box was not laid out" }
+                val panel = service.panelView ?: error("Panel missing")
+                val boxAt = IntArray(2).also { box.getLocationOnScreen(it) }
+                val panelAt = IntArray(2).also { panel.getLocationOnScreen(it) }
+                check(boxAt[0] >= panelAt[0] + panel.width || boxAt[0] + box.width <= panelAt[0]) { "Task box covers the panel" }
                 // Every built-in entry, in the picker's order (TaskIcons.builtInModes).
-                val titles = listOf(
-                    "Lấy thông tin tướng",
-                    "Trang phục tướng",
-                    "Thống kê tướng",
-                    "Chiến khu",
-                    "Cờ Liên Quân · Bách khoa",
-                    "Đề cử Pro · Combo tướng",
-                    "Trang bị",
-                    "Sự kiện · Mã mời nhiều tài khoản"
-                )
+                val titles = CollectorService.TASK_NAMES
                 check(titles.size == TaskIcons.builtInModes.size) { "Task picker entries changed" }
-                titles.forEachIndexed { index, title ->
-                    val row = list.adapter.getView(index, null, list)
-                    row.measure(
-                        View.MeasureSpec.makeMeasureSpec(list.width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-                    )
-                    row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+                titles.forEach { title ->
+                    val row = descendants(box).filterIsInstance<android.widget.LinearLayout>().single {
+                        it.contentDescription?.toString() ==
+                            title
+                    }
+                    val icon = descendants(row).filterIsInstance<android.widget.ImageView>().first()
+                    check(icon.width > 0 && icon.drawable != null) { "Task icon missing: $title" }
                     val label = descendants(row).filterIsInstance<android.widget.TextView>().single { it.text.toString() == title }
-                    val icon = label.compoundDrawablesRelative[0] ?: error("Task icon missing: $title")
-                    val expected = (24 * label.resources.displayMetrics.density + .5f).toInt()
-                    check(icon.bounds.width() == expected && icon.bounds.height() == expected) { "Task icon size changed: $title" }
-                    check(label.contentDescription == null && label.text.toString() == title) { "Task accessible title changed" }
                     val layout = label.layout ?: error("Task title layout missing")
-                    val available = label.width - label.compoundPaddingLeft - label.compoundPaddingRight
-                    check(available > 0 && row.height >= expected) { "Task icon clipped: $title" }
                     for (line in 0 until layout.lineCount) {
-                        check(layout.getEllipsisCount(line) == 0 && layout.getLineWidth(line) <= available + 1) {
-                            "Task title clipped: $title"
-                        }
+                        check(layout.getEllipsisCount(line) == 0) { "Task title clipped: $title" }
                     }
                 }
             }
@@ -1659,7 +1648,6 @@ class UiSmoke : Instrumentation() {
                 SystemClock.sleep(500)
             }
 
-            // Search the actual floating dropdown before selecting.
             fun findEdit(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
                 if (n.className?.toString() ==
                     "android.widget.EditText"
@@ -1674,29 +1662,41 @@ class UiSmoke : Instrumentation() {
                 }
                 return null
             }
-            val search = nodes().firstNotNullOfOrNull { findEdit(it) } ?: error("Missing macro search")
-            check(
-                search.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_TEXT,
-                    Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "lay thong tin")
-                    }
+
+            fun clickDescription(description: String) {
+                val node = nodes().flatMap { it.findAccessibilityNodeInfosByText(description) }
+                    .firstOrNull { it.contentDescription?.toString() == description } ?: error("Missing $description")
+                check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForIdleSync()
+                SystemClock.sleep(500)
+            }
+
+            // The box beside the panel is a window of its own: its texts are looked for there only, never in the
+            // panel (which also names the task) or the app's screen behind.
+            fun boxRoot() = nodes().firstOrNull { root ->
+                root.findAccessibilityNodeInfosByText("Đóng hộp").any { it.contentDescription?.toString() == "Đóng hộp" }
+            } ?: error("The box beside the panel is not open")
+
+            fun inBox(text: String) {
+                val node = boxRoot().findAccessibilityNodeInfosByText(text).firstOrNull { it.text?.toString() == text }
+                    ?: error("Missing $text in the box")
+                check(
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+                        node.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                 )
-            )
-            waitForIdleSync()
-            SystemClock.sleep(400)
-            snap("02b-search")
+                waitForIdleSync()
+                SystemClock.sleep(500)
+            }
             // Heroes chosen: a list pasted as text, one kept from an earlier run ticked from the search, and a new name typed and added.
             File(targetContext.filesDir, HeroIndex.FILE).writeText("3\tFlowborn\n7\tBolt Baron\n-1\tViolet\n")
             targetContext.getSharedPreferences(
                 "ui",
                 0
             ).edit().putString("heroWay", "chosen").remove("pickNames").remove("pastedNames").commit()
-            click("Lấy thông tin tướng")
+            inBox("Lấy thông tin tướng")
             SystemClock.sleep(800)
             snap("03-hero-form")
-            click("Danh sách tướng")
-            click("Các tướng chọn")
+            inBox("Chọn tướng")
 
             fun edits(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo> = ArrayList()): List<AccessibilityNodeInfo> {
                 if (n.className?.toString() ==
@@ -1738,12 +1738,14 @@ class UiSmoke : Instrumentation() {
             )
             waitForIdleSync()
             SystemClock.sleep(500)
+            inBox("Tên đã lưu")
             type("bolt")
-            click("Bolt Baron")
+            inBox("Bolt Baron")
             type("Qi")
-            click("Thêm tướng: Qi")
+            inBox("Thêm tướng: Qi")
             snap("03b-hero-names")
-            click("Chọn tác vụ")
+            clickDescription("Quay lại")
+            inBox("Chọn")
             val picked = Macro(MacroStore.current(targetContext).readText())
             val firstFind = (0 until picked.steps.length()).map { picked.steps.getJSONObject(it) }.first { it.getString("type") == "find" }
             check(
@@ -1754,23 +1756,12 @@ class UiSmoke : Instrumentation() {
             ) { "Heroes by name chose ${picked.raw.take(400)}" }
             // The hero page open now, with its name typed.
             chooserClick()
-            check(
-                nodes().firstNotNullOfOrNull {
-                    findEdit(it)
-                }!!.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_TEXT,
-                    Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "lay thong tin")
-                    }
-                )
-            )
-            waitForIdleSync()
-            SystemClock.sleep(400)
-            click("Lấy thông tin tướng")
+            inBox("Lấy thông tin tướng")
             SystemClock.sleep(800)
-            click("Tướng đang mở")
+            inBox("Đang mở")
             val single =
-                nodes().flatMap { edits(it) }.firstOrNull { it.hintText?.toString() == "Để trống để tự đọc tên" } ?: error("No name input")
+                nodes().flatMap { edits(it) }.firstOrNull { it.hintText?.toString() == "Tên tướng · trống thì tự đọc" }
+                    ?: error("No name input")
             check(
                 single.performAction(
                     AccessibilityNodeInfo.ACTION_SET_TEXT,
@@ -1779,7 +1770,7 @@ class UiSmoke : Instrumentation() {
                     }
                 )
             )
-            click("Chọn tác vụ")
+            inBox("Chọn")
             check(
                 Macro(MacroStore.current(targetContext).readText()).json.let {
                     it.optString("heroName") == "Violet" &&
@@ -1788,16 +1779,20 @@ class UiSmoke : Instrumentation() {
             )
             snap("04-panel")
 
-            // The chosen macro is visible and each action shows its label with its icon.
-            fun selectedMacroVisible() = nodes().flatMap { it.findAccessibilityNodeInfosByText("Lấy thông tin tướng") }
-                .any { it.text?.toString() == "Lấy thông tin tướng" && it.contentDescription?.toString() == "Chọn macro, có tìm kiếm" }
-            check(selectedMacroVisible()) { "Selected macro is not shown in the compact picker" }
-            for (caption in listOf("Chụp", "Về app", "Đóng", "Dừng")) {
-                check(
-                    nodes().flatMap { it.findAccessibilityNodeInfosByText(caption) }
-                        .any { it.text?.toString() == caption && it.contentDescription?.toString() == caption }
-                ) {
-                    "Icon and readable label missing: $caption"
+            // The chosen task is on the panel; the main action reads as text, the small ones by name.
+            fun selectedMacroVisible() = nodes().flatMap { it.findAccessibilityNodeInfosByText("Chọn việc") }
+                .any { it.contentDescription?.toString() == "Chọn việc: Lấy thông tin tướng" }
+            check(selectedMacroVisible()) { "Selected task is not shown on the panel" }
+            check(
+                nodes().flatMap { it.findAccessibilityNodeInfosByText("Chạy") }
+                    .any { it.text?.toString() == "Chạy" && it.contentDescription?.toString() == "Chạy" }
+            ) { "Main action has no readable label" }
+            check(nodes().flatMap { it.findAccessibilityNodeInfosByText("Chụp") }.any { it.contentDescription?.toString() == "Chụp" }) {
+                "Capture action has no name"
+            }
+            for (gone in listOf("Về app", "Đóng")) {
+                check(nodes().flatMap { it.findAccessibilityNodeInfosByText(gone) }.none { it.text?.toString() == gone }) {
+                    "Old footer action is still on the panel: $gone"
                 }
             }
             check(
@@ -2124,7 +2119,7 @@ class UiSmoke : Instrumentation() {
             check(
                 nodes().flatMap {
                     it.findAccessibilityNodeInfosByText("Dừng")
-                }.firstOrNull { it.text?.toString() == "Dừng" }?.isEnabled == true
+                }.firstOrNull { it.contentDescription?.toString() == "Dừng" }?.isEnabled == true
             ) { "Dừng is disabled for the unfinished current run" }
             // The actual completed-run action renders the restart vector and resets without starting a run.
             val chosen = Macro(MacroStore.current(targetContext).readText())
@@ -2134,7 +2129,7 @@ class UiSmoke : Instrumentation() {
                 service!!.showPanel()
 
                 fun restart(view: View): android.widget.Button? {
-                    if (view is android.widget.Button && view.text.toString() == "Tạo lượt mới") return view
+                    if (view is android.widget.Button && view.text.toString() == "Lượt mới") return view
                     if (view is android.view.ViewGroup) {
                         for (i in 0 until view.childCount) {
                             restart(view.getChildAt(i))?.let { return it }
@@ -2156,15 +2151,15 @@ class UiSmoke : Instrumentation() {
                 preview.recycle()
             }
             snap("04b-create-new-run")
-            click("Tạo lượt mới")
+            click("Lượt mới")
             check(targetContext.getSharedPreferences("collector", 0).getInt("step", 0) == 0) { "New-run action did not reset" }
             check(nodes().flatMap { it.findAccessibilityNodeInfosByText("Chạy") }.any { it.text?.toString() == "Chạy" }) {
                 "New-run action did not return to the ready state"
             }
             check(
-                nodes().flatMap { it.findAccessibilityNodeInfosByText("Dừng") }.firstOrNull { it.text?.toString() == "Dừng" }?.isEnabled ==
-                    false
-            ) { "Dừng is enabled before any new run" }
+                nodes().flatMap { it.findAccessibilityNodeInfosByText("Dừng") }
+                    .none { it.contentDescription?.toString() == "Dừng" && it.isVisibleToUser && it.isEnabled }
+            ) { "Dừng is offered before any new run" }
             runOnMainSync { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             SystemClock.sleep(1500)
             snap("05-landscape")
@@ -2198,11 +2193,11 @@ class UiSmoke : Instrumentation() {
             }
 
             // v0.3.1 regression: a macro tap under the floating panel pressed its hidden buttons
-            // (Đóng removed the panel mid-run) instead of reaching the game.
+            // (Đóng removed the panel mid-run) instead of reaching the game. Its collapse button lies under the tap now.
             fun closeButton() = nodes().flatMap {
-                it.findAccessibilityNodeInfosByText("Đóng")
-            }.firstOrNull { it.text?.toString() == "Đóng" }
-            val box = Rect().also { (closeButton() ?: error("Missing panel close button")).getBoundsInScreen(it) }
+                it.findAccessibilityNodeInfosByText("Thu gọn bảng nổi")
+            }.firstOrNull { it.contentDescription?.toString() == "Thu gọn bảng nổi" }
+            val box = Rect().also { (closeButton() ?: error("Missing panel collapse button")).getBoundsInScreen(it) }
 
             fun tapAt() = GestureDescription.Builder().addStroke(
                 GestureDescription.StrokeDescription(
@@ -2221,7 +2216,7 @@ class UiSmoke : Instrumentation() {
             SystemClock.sleep(1500)
             var legacyClosed = false
             runOnMainSync {
-                legacyClosed = service!!.panelView == null
+                legacyClosed = service!!.panelView == null || closeButton() == null
                 if (legacyClosed) {
                     service!!.showPanel()
                 } else {
@@ -2327,51 +2322,32 @@ class UiSmoke : Instrumentation() {
             check(darkHistory < 90) { "The dark history is not dark: mean brightness $darkHistory" }
             runOnMainSync { service!!.showPanel() }
             chooserClick()
-            check(
-                nodes().firstNotNullOfOrNull {
-                    findEdit(it)
-                }!!.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_TEXT,
-                    Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "lay thong tin")
-                    }
-                )
-            )
-            waitForIdleSync()
-            SystemClock.sleep(400)
             snap("09-dark-picker")
-            click("Lấy thông tin tướng")
+            inBox("Lấy thông tin tướng")
             SystemClock.sleep(800)
             val darkForm = luma()
             snap("10-dark-form")
             check(darkForm < 90) { "The dark task form is not dark: mean brightness $darkForm" }
-            click("Hủy")
+            clickDescription("Đóng hộp")
             // No saved accounts: mandatory shared UID verification still exposes the existing setup path.
             targetContext.getSharedPreferences("ui", 0).edit().putBoolean("chessOpenGame", false)
                 .putBoolean("chessCheckAccount", false).commit()
             chooserClick()
-            check(
-                nodes().firstNotNullOfOrNull { findEdit(it) }!!.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_TEXT,
-                    Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "co lien quan") }
-                )
-            )
-            waitForIdleSync()
-            SystemClock.sleep(400)
-            click("Cờ Liên Quân · Bách khoa")
-            val accountSetup = nodes().flatMap { it.findAccessibilityNodeInfosByText("Quản lý tài khoản") }
-                .firstOrNull { it.text?.toString() == "Quản lý tài khoản" } ?: error("Missing mandatory-account setup path")
-            check(accountSetup.isEnabled) { "Missing saved account hides the setup path" }
-            accountSetup.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
-            waitForIdleSync()
-            SystemClock.sleep(400)
+            inBox("Cờ Liên Quân")
             check(
                 nodes().flatMap { it.findAccessibilityNodeInfosByText("Kiểm tra UID · chọn tài khoản khi bấm Chạy") }
                     .none { it.isVisibleToUser && it.isEnabled }
             ) { "Legacy per-task checkbox can still bypass mandatory shared UID verification" }
+            clickDescription("Đóng hộp")
+            clickDescription("Mở cài đặt nhanh")
+            val accountSetup = nodes().flatMap { it.findAccessibilityNodeInfosByText("Quản lý tài khoản") }
+                .firstOrNull { it.contentDescription?.toString() == "Quản lý tài khoản" } ?: error("Missing mandatory-account setup path")
+            check(accountSetup.isEnabled) { "Missing saved account hides the setup path" }
             snap("11-account-setup-enabled")
-            click("Hủy")
-            click("Ảnh gốc theo lượt · Chọn Pictures một lần ›")
+            clickDescription("Đóng hộp")
+            // The app's own settings: a screen of their own, opened from the home screen's gear.
+            clickDescription("Cài đặt")
+            click("Ảnh gốc của game")
             for (label in listOf(
                 "Chọn / đổi thư mục Pictures",
                 "Thử đồng bộ lại ảnh đang chờ",
@@ -2388,7 +2364,7 @@ class UiSmoke : Instrumentation() {
             click("Mở ảnh gốc của lượt gần nhất")
             check(nodes().flatMap { it.findAccessibilityNodeInfosByText("Chưa có ảnh gốc nào được sao chép.") }.isNotEmpty())
             click("Đã hiểu")
-            click("Sau khi hoàn tất · Drive → dot của bạn ›")
+            click("Sau khi hoàn tất")
             check(nodes().flatMap { it.findAccessibilityNodeInfosByText("Tự lưu kết quả lên Drive sau khi hoàn tất lượt") }.isNotEmpty())
             check(
                 nodes().flatMap {

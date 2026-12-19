@@ -32,16 +32,7 @@ internal object PanelOverlayGeometry {
      * [preferred] width, on the side of the panel with room for it (the right first). When neither side has room
      * for [least], it lies over the panel instead, as wide as the screen lets it.
      */
-    fun sheet(
-        width: Int,
-        height: Int,
-        panelX: Int,
-        panelWidth: Int,
-        preferred: Int,
-        least: Int,
-        gap: Int,
-        margin: Int
-    ): Target {
+    fun sheet(width: Int, height: Int, panelX: Int, panelWidth: Int, preferred: Int, least: Int, gap: Int, margin: Int): Target {
         val boxWidth = preferred.coerceAtMost(width - 2 * margin).coerceAtLeast(1)
         val boxHeight = (height - 2 * margin).coerceAtLeast(1)
         val top = margin.coerceAtMost(maxOf(0, height - boxHeight))

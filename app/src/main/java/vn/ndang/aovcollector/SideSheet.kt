@@ -125,7 +125,13 @@ internal class SideSheet(
         val w = window ?: return
         val p = params ?: return
         w.visibility = if (on) View.INVISIBLE else View.VISIBLE
-        p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        p.flags =
+            if (on) {
+                p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                p.flags and
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
         update(w, p)
     }
 
@@ -189,13 +195,18 @@ internal class SideSheet(
         root.removeAllViews()
         stack.forEach { (it.body.parent as? ViewGroup)?.removeView(it.body) }
         val column = Ui.stack(context)
-        // Head: ‹ when there is a page to go back to, the title, ×.
+        // Head: ‹ when there is a page to go back to, the title, ×. A head of a page no longer shown does nothing.
         val head = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), 0, dp(4), 0)
         }
         if (stack.size > 1) {
-            head.addView(Ui.iconButton(context, R.drawable.ic_panel_back, "Quay lại") { back() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            head.addView(
+                Ui.iconButton(context, R.drawable.ic_panel_back, "Quay lại") {
+                    if (head.isAttachedToWindow) back()
+                },
+                LinearLayout.LayoutParams(dp(44), dp(44))
+            )
         }
         head.addView(
             Ui.text(context, top.title, 16f, Ui.ink, true).apply {
@@ -205,7 +216,12 @@ internal class SideSheet(
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        head.addView(Ui.iconButton(context, R.drawable.ic_panel_close, "Đóng hộp") { close() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        head.addView(
+            Ui.iconButton(context, R.drawable.ic_panel_close, "Đóng hộp") {
+                if (head.isAttachedToWindow) close()
+            },
+            LinearLayout.LayoutParams(dp(44), dp(44))
+        )
         column.addView(head, LinearLayout.LayoutParams(-1, dp(52)))
         column.addView(Ui.divider(context))
         top.body.setPadding(dp(16), dp(10), dp(16), dp(14))
@@ -237,7 +253,7 @@ internal class SideSheet(
                 foot.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             }
             if (top.primary != null) {
-                val button = Ui.button(context, top.primary, true) { top.onPrimary?.invoke() }.apply {
+                val button = Ui.button(context, top.primary, true) { if (foot.isAttachedToWindow) top.onPrimary?.invoke() }.apply {
                     setPadding(dp(22), 0, dp(22), 0)
                 }
                 top.primaryButton = button
@@ -255,7 +271,8 @@ internal class SideSheet(
         p.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             (if (top.input) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or
             (if (hidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
-        p.softInputMode = if (top.input) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        p.softInputMode =
+            if (top.input) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
         measure(p)
         params = p
         root.visibility = if (hidden) View.INVISIBLE else View.VISIBLE

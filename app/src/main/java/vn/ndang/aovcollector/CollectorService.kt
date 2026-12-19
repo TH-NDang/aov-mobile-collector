@@ -1411,6 +1411,7 @@ class CollectorService : AccessibilityService() {
         if (ui == null && ring == null) return
         val s = panelState(selected())
         ui?.bind(s)
+        refreshSettings()
         if (ring != null) {
             val going = s.phase == PanelState.Phase.RUNNING || s.phase == PanelState.Phase.BUSY
             ring.progress = if (going) s.percent ?: -1 else null
@@ -1527,8 +1528,24 @@ class CollectorService : AccessibilityService() {
         box.open(settingsPage())
     }
 
+    /** Whether the settings shown in the box could change the way into the game; null when they are not shown. */
+    private var settingsEditable: Boolean? = null
+
+    private fun settingsEditableNow() = FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)
+
+    /** The settings in the box made again when a run began or ended under them, so what is locked shows as locked. */
+    private fun refreshSettings() {
+        val box = sideSheet ?: return
+        if (!box.isOpen || box.page?.title != FloatingQuickSettings.TITLE) {
+            settingsEditable = null
+            return
+        }
+        if (settingsEditable != settingsEditableNow()) box.replace(settingsPage())
+    }
+
     private fun settingsPage(): SideSheet.Page {
-        fun editable() = FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)
+        fun editable() = settingsEditableNow()
+        settingsEditable = editable()
         return FloatingQuickSettings.page(
             this,
             FloatingQuickSettings.Values(
@@ -1770,7 +1787,11 @@ class CollectorService : AccessibilityService() {
                             "chess" -> sheet.push(chessPage())
                             "pro-builds" -> sheet.push(proPage())
                             "items" -> sheet.push(itemsPage())
-                            "event-invite" -> sheet.push(EventInviteDialog(this@CollectorService, sheet) { raw -> choose(raw, null) }.page())
+                            "event-invite" -> sheet.push(
+                                EventInviteDialog(this@CollectorService, sheet) { raw ->
+                                    choose(raw, null)
+                                }.page()
+                            )
                         }
                     }
                 }
@@ -1794,6 +1815,7 @@ class CollectorService : AccessibilityService() {
      */
     private fun heroPage(skins: Boolean = false): SideSheet.Page = Ui.overGame {
         val c = this
+
         // Choices kept apart from "Lấy thông tin tướng", which has its own.
         fun key(name: String) = if (skins) "skins.$name" else name
         val body = Ui.stack(c)
@@ -1859,10 +1881,16 @@ class CollectorService : AccessibilityService() {
         val options = Ui.stack(c).apply { setPadding(0, dp(8), 0, 0) }
         val fast = toggleRow(options, "Chạy nhanh", !skins && uiPrefs.getBoolean("fast", false)) { refresh() }
         val detailOnly = toggleRow(options, "Chỉ ảnh Chi tiết", !skins && uiPrefs.getBoolean("detailOnly", false)) { refresh() }
-        val directSkills = toggleRow(options, "Chuyển thẳng giữa các chiêu", !skins && uiPrefs.getBoolean("directSkills", false)) { refresh() }
+        val directSkills =
+            toggleRow(options, "Chuyển thẳng giữa các chiêu", !skins && uiPrefs.getBoolean("directSkills", false)) { refresh() }
         if (!skins) body.addView(options)
 
-        fun nameChip(name: String, unsure: Boolean, remove: (() -> Unit)?) = Ui.text(c, (if (unsure) "? " else "") + name + (if (remove != null) "  ×" else ""), 13f, if (unsure) Ui.muted else Ui.ink).apply {
+        fun nameChip(name: String, unsure: Boolean, remove: (() -> Unit)?) = Ui.text(
+            c,
+            (if (unsure) "? " else "") + name + (if (remove != null) "  ×" else ""),
+            13f,
+            if (unsure) Ui.muted else Ui.ink
+        ).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             includeFontPadding = false
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -1884,6 +1912,7 @@ class CollectorService : AccessibilityService() {
             page.addView(search)
             val list = Ui.stack(c)
             page.addView(list)
+
             fun fill() = Ui.overGame {
                 list.removeAllViews()
                 val q = search.text.toString().trim().take(40)
@@ -1949,7 +1978,15 @@ class CollectorService : AccessibilityService() {
                 return null
             }
             val heroes = if (asked >= BuiltInMacros.ALL) total ?: 130 else asked
-            val photos = heroes * (if (skins) SkinReader.TYPICAL else if (detailOnly.isChecked) 6 else 10)
+            val photos = heroes * (
+                if (skins) {
+                    SkinReader.TYPICAL
+                } else if (detailOnly.isChecked) {
+                    6
+                } else {
+                    10
+                }
+                )
             // Times of earlier runs that went through without a pause, else the steps' own; the way in about a minute.
             val kept = RunTimes.get(uiPrefs, RunTimes.hero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, skins))
             val entry = if (batch) RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0 else 0.0
@@ -2009,7 +2046,12 @@ class CollectorService : AccessibilityService() {
                         BuiltInMacros.named(heroes, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, true, true, trace, skins)
                     }
                     else -> BuiltInMacros.create(
-                        single.text.toString(), 1, false, fast.isChecked, detailOnly.isChecked, directSkills.isChecked,
+                        single.text.toString(),
+                        1,
+                        false,
+                        fast.isChecked,
+                        detailOnly.isChecked,
+                        directSkills.isChecked,
                         skins = skins
                     )
                 }
@@ -2092,7 +2134,9 @@ class CollectorService : AccessibilityService() {
         // Every tab unless chosen otherwise last time.
         val saved = uiPrefs.getString("itemTabs", null)?.split(',')?.toSet()
         val row = choices(body, "Tab")
-        val tabs = ItemScreens.TABS.map { t -> Ui.choice(this, t.label, saved == null || t.slug in saved) { refresh() }.also { row.addView(it) } }
+        val tabs = ItemScreens.TABS.map { t ->
+            Ui.choice(this, t.label, saved == null || t.slug in saved) { refresh() }.also { row.addView(it) }
+        }
 
         fun chosen() = ItemScreens.TABS.filterIndexed { i, _ -> tabs[i].isChecked }.map { it.slug }
         body.addView(Ui.section(this, "Mỗi món"))
@@ -2141,7 +2185,14 @@ class CollectorService : AccessibilityService() {
         val saved =
             uiPrefs.getString("boardWants", null)?.split(',')?.map { it.substringBefore(':') }?.toSet()
                 ?: BoardScreens.DEFAULT.map { it.tab.slug }.toSet()
-        val order = listOf(BoardScreens.Tab.COUNTRY, BoardScreens.Tab.TOP, BoardScreens.Tab.SERVER, BoardScreens.Tab.PROVINCE, BoardScreens.Tab.AREA)
+        val order =
+            listOf(
+                BoardScreens.Tab.COUNTRY,
+                BoardScreens.Tab.TOP,
+                BoardScreens.Tab.SERVER,
+                BoardScreens.Tab.PROVINCE,
+                BoardScreens.Tab.AREA
+            )
         val row = choices(body, "Bảng")
         val tabs = order.associateWith { t ->
             val label = when (t) {
@@ -2311,7 +2362,19 @@ class CollectorService : AccessibilityService() {
         val counts = (listOf(1, 3, 5, BuiltInMacros.ALL) + last).distinct().sorted()
         var combos = last
         body.addView(
-            Ui.segmented(this, counts.map { if (it >= BuiltInMacros.ALL) "Tất cả" else "$it" }, counts.indexOf(last)) { combos = counts[it] },
+            Ui.segmented(
+                this,
+                counts.map {
+                    if (it >=
+                        BuiltInMacros.ALL
+                    ) {
+                        "Tất cả"
+                    } else {
+                        "$it"
+                    }
+                },
+                counts.indexOf(last)
+            ) { combos = counts[it] },
             LinearLayout.LayoutParams(-1, -2)
         )
         SideSheet.Page(
@@ -6977,7 +7040,12 @@ class CollectorService : AccessibilityService() {
     /** The panel's view of a photo just saved in [run]: a small copy, the hero (or table, tab) and the step. Off the main thread. */
     private fun shot(run: String, file: File, bitmap: Bitmap): Shot? = try {
         val width = 128
-        val thumb = Bitmap.createScaledBitmap(bitmap, width, (width.toLong() * bitmap.height / maxOf(1, bitmap.width)).toInt().coerceAtLeast(1), true)
+        val thumb = Bitmap.createScaledBitmap(
+            bitmap,
+            width,
+            (width.toLong() * bitmap.height / maxOf(1, bitmap.width)).toInt().coerceAtLeast(1),
+            true
+        )
         val folder = file.parentFile
         val hero = try {
             JSONObject(File(folder, "hero.json").readText()).optString("name")

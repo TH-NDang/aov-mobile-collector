@@ -1,17 +1,26 @@
 package vn.ndang.aovcollector
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
-import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.*
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.Switch
+import android.widget.TextView
 import java.io.File
 
 object Ui {
@@ -288,7 +297,20 @@ object Ui {
         setTextColor(checkedColors(colors.onAccent, ink))
         background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_checked), shape(colors.accentFill, dp(c, 16)))
-            addState(intArrayOf(), shape(Color.TRANSPARENT, dp(c, 16), if (colors === DARK) Color.rgb(70, 72, 80) else Color.rgb(205, 207, 212)))
+            addState(
+                intArrayOf(),
+                shape(
+                    Color.TRANSPARENT,
+                    dp(c, 16),
+                    if (colors ===
+                        DARK
+                    ) {
+                        Color.rgb(70, 72, 80)
+                    } else {
+                        Color.rgb(205, 207, 212)
+                    }
+                )
+            )
         }
         minHeight = dp(c, 34)
         minimumHeight = dp(c, 34)
