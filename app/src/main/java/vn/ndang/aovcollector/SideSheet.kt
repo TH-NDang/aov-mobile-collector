@@ -62,6 +62,10 @@ internal class SideSheet(
     private var scroll: ScrollView? = null
 
     val view: View? get() = window
+
+    /** How the box was last placed, for the overlay smoke check's message: safe area, panel, box. */
+    internal var placement = ""
+        private set
     val isOpen: Boolean get() = window != null
     val page: Page? get() = stack.lastOrNull()
     val depth: Int get() = stack.size
@@ -170,6 +174,8 @@ internal class SideSheet(
             dp(GAP_DP),
             dp(MARGIN_DP)
         )
+        val shownPanel = anchor()?.toShortString() ?: "none"
+        placement = "safe ${width}x$height panel $shownPanel box ${target.x},${target.y} ${target.width}x${target.height}"
         val changed = p.x != target.x || p.y != target.y || p.width != target.width || p.height != target.height
         p.x = target.x
         p.y = target.y

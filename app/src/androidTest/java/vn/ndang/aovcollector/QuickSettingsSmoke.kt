@@ -110,7 +110,9 @@ internal object QuickSettingsSmoke {
                 val boxRect = bounds(shown)
                 check(boxRect.width() < display.width()) { "Settings box became a full-screen interceptor" }
                 check(display.contains(boxRect)) { "Settings box escaped the display bounds" }
-                check(!Rect.intersects(rect, boxRect)) { "Settings box covers the panel" }
+                check(!Rect.intersects(rect, boxRect)) {
+                    "Settings box covers the panel: panel $rect box $boxRect display $display; ${sheet()?.placement}"
+                }
             }
         }
         val smart = "Nhận diện sảnh"
