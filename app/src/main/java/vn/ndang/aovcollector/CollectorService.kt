@@ -1749,6 +1749,15 @@ class CollectorService : AccessibilityService() {
                     android.graphics.Rect(it.x, it.y, it.x + it.width, it.y + h)
                 }
             },
+            {
+                val shown = panel?.takeIf { it.isAttachedToWindow && !compact }
+                val p = panelParams
+                if (shown == null || p == null) {
+                    null
+                } else {
+                    IntArray(2).also { shown.getLocationOnScreen(it) }[1] - p.y
+                }
+            },
             { swallowed = true }
         ) { refreshPanel() }.also {
             sideSheet = it

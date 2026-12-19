@@ -30,6 +30,8 @@ internal class SideSheet(
     private val context: Context,
     /** The panel's window: its place and size, in the safe area's space; null when the panel is not shown. */
     private val anchor: () -> android.graphics.Rect?,
+    /** Where y = 0 of the panel's window, and so of the box's, is on the screen; null when the panel is not shown. */
+    private val frameTop: () -> Int?,
     /** A tap swallowed while the box was hidden: the macro sends it again. */
     private val swallowed: () -> Unit,
     private val closed: () -> Unit
@@ -314,7 +316,26 @@ internal class SideSheet(
                 return
             }
             window = root
+            root.viewTreeObserver.addOnGlobalLayoutListener { fitPushed(root) }
         } else {
+            update(root, p)
+        }
+    }
+
+    /**
+     * Android keeps a window inside the room it leaves to windows: with a keyboard up on Android 11 that room ends at
+     * the keyboard, and a box under the panel taller than what is left is pushed up, onto the panel (seen on a phone
+     * held upright). Then the box is made as much shorter as it was pushed, so it stays where it was placed.
+     */
+    private fun fitPushed(root: View) {
+        val p = params ?: return
+        if (window !== root || !root.isAttachedToWindow) return
+        val top = frameTop() ?: return
+        val xy = IntArray(2)
+        root.getLocationOnScreen(xy)
+        val lack = top + p.y - xy[1]
+        if (lack > dp(2) && p.height - lack >= dp(LEAST_DP) / 2) {
+            p.height -= lack
             update(root, p)
         }
     }

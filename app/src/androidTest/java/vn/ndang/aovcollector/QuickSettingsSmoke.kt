@@ -83,6 +83,14 @@ internal object QuickSettingsSmoke {
         fun open() {
             clickDescription("Mở cài đặt nhanh")
             waitFor("Gear did not open settings") { settingsShown() && box().filterIsInstance<Switch>().size == 3 }
+            // The box is placed in a frame or two, also when Android first pushes it and it is made shorter.
+            waitFor("Settings box did not settle beside the panel") {
+                main(test) {
+                    val shown = boxView()
+                    val panel = service.panelView
+                    shown != null && panel != null && shown.width > 0 && !Rect.intersects(bounds(panel), bounds(shown))
+                }
+            }
         }
 
         fun close() {
@@ -111,7 +119,8 @@ internal object QuickSettingsSmoke {
                 check(boxRect.width() < display.width()) { "Settings box became a full-screen interceptor" }
                 check(display.contains(boxRect)) { "Settings box escaped the display bounds" }
                 check(!Rect.intersects(rect, boxRect)) {
-                    "Settings box covers the panel: panel $rect box $boxRect display $display; ${sheet()?.placement}"
+                    "Settings box covers the panel: panel $rect box $boxRect (y ${boxParams.y} h ${boxParams.height}) " +
+                        "display $display; ${sheet()?.placement}"
                 }
             }
         }
