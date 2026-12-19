@@ -12,7 +12,15 @@ object ProComboScreens {
         it.plain.contains(text) && it.right - it.left < .35 && it.bottom - it.top < .09
     }
 
-    fun popup(words: List<GameScreens.Word>) = label(words, "hethongdexuat") != null && label(words, "decupro") != null
+    /**
+     * "Hệ thống đề xuất" with its "Đề cử Pro" tab; the test server writes "Hệ thống đề cử" and "Phương án cho Pro" (two
+     * lines, read apart) there (screenshots of 19/12/2026).
+     */
+    fun popup(words: List<GameScreens.Word>) = title(words) != null && proLabel(words) != null
+
+    private fun title(words: List<GameScreens.Word>) = label(words, "hethongdexuat") ?: label(words, "hethongdecu")
+
+    private fun proLabel(words: List<GameScreens.Word>) = label(words, "decupro") ?: label(words, "chopro")
 
     /**
      * Chuẩn bị: its title, and three of what is drawn there in front of the hero, by place: the section titles on the
@@ -38,7 +46,7 @@ object ProComboScreens {
         (it.plain.contains("phankhac") || it.plain.contains("phuongan khac".replace(" ", ""))) && it.x > .78 && it.y > .83
     }
 
-    fun proTab(words: List<GameScreens.Word>) = label(words, "decupro")?.takeIf { it.x in .15..0.28 && it.y in .35..0.55 }
+    fun proTab(words: List<GameScreens.Word>) = proLabel(words)?.takeIf { it.x in .15..0.28 && it.y in .35..0.55 }
 
     fun blocked(words: List<GameScreens.Word>) = words.any {
         it.x in .30..0.82 && listOf("dangtai", "ketnoi", "thulai", "loihethong").any { key -> it.plain.contains(key) }

@@ -175,7 +175,8 @@ class ListNavigator(
     fun start() {
         if (!state.synced || state.ref == null) return toTop(0)
         look { s ->
-            // The list should be exactly where the previous pick left it; anything else is a different screen.
+            // The list should be where the previous pick left it. It is the list ([look] saw it), but the game may have
+            // put it back at its top while a hero page was open (Max, 19/12/2026): count again from the top.
             val ref = state.ref
             if (ref !=
                 null
@@ -183,7 +184,8 @@ class ListNavigator(
                 val shift = HeroGrid.shift(ref, s.profile)
                 if (!shift.reliable) {
                     s.done(null)
-                    return@look lost()
+                    screen.note("Danh sách không còn ở chỗ cũ (game có thể đã đưa về đầu); về đầu danh sách để đếm lại")
+                    return@look resync()
                 }
                 state.offset +=
                     shift.px.toDouble() / s.height
@@ -200,12 +202,6 @@ class ListNavigator(
 
     private fun fail(reason: String) {
         finish(Outcome.Failed(reason))
-    }
-
-    private fun lost() {
-        state.synced = false
-        state.ref = null
-        fail("Màn hình không còn là danh sách tướng như lúc trước. Mở danh sách Tất cả rồi bấm Tiếp tục; app sẽ tự tìm lại vị trí.")
     }
 
     private fun look(then: (Shot) -> Unit) {

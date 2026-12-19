@@ -571,6 +571,22 @@ class HeroGridTest {
         assertEquals(sorted.take(4) + sorted.drop(3), run.tapped)
     }
 
+    /**
+     * The game put the list back at its top while a hero page was open (the user's run of 19/12/2026, after Max): the
+     * next block finds the list unlike where it was left, counts again from the top and goes on, not stopping the run.
+     */
+    @Test fun aListPutBackAtItsTopIsCountedAgainNotAStop() {
+        val run = Run(130, 5, 1.0..1.02, names = roster, heroList = true)
+        val wanted = listOf(name(60), name(100))
+        val pass = HeroSweep.State()
+        assertEquals(listOf(name(60)), run.sweep(wanted, pass, to = 1))
+        assertTrue(run.list.offset > 0)
+        run.list.offset = 0.0
+        assertEquals(listOf(name(100)), run.sweep(wanted, pass, from = 2))
+        assertEquals(listOf<Int?>(60, 100), run.tapped)
+        assertTrue(run.notes.any { it.startsWith("Danh sách không còn ở chỗ cũ") })
+    }
+
     /** A name the pass never read: looked for once at its saved place; one not on the list at all is left out. */
     @Test fun aHeroThePassDidNotReadIsLookedForOnceWhereItWasSaved() {
         val run = Run(130, 5, 1.0..1.02, names = roster, heroList = true)

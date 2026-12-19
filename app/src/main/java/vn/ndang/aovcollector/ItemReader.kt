@@ -115,6 +115,9 @@ class ItemReader(
         /** Photos of one item's text: the longest texts take four or five; more and the reader notes it and goes on. */
         const val MAX_TEXT_PAGES = 9
 
+        /** Drags in a row that leave the panel's text still before it is taken as ended: the game lets one pass at times. */
+        const val TEXT_STILL_DRAGS = 2
+
         /** Flicks down that bring a long text back to its top, each one looked at. */
         const val BACK_FLICKS = 3
 
@@ -438,10 +441,19 @@ class ItemReader(
     }
 
     /**
-     * The panel's text dragged up: a photo more each time it moves, until a drag no longer moves it (whatever the colour
-     * of its lowest line), at most [MAX_TEXT_PAGES]; then back to its top, the picture [top] it had at first.
+     * The panel's text dragged up: a photo more each time it moves, until [TEXT_STILL_DRAGS] drags in a row no longer move
+     * it (whatever the colour of its lowest line), at most [MAX_TEXT_PAGES]; then back to its top, the picture [top] it
+     * had at first. The game lets a drag pass now and then: "Thương khung kiếm" lost its last 6 lines to one (19/12/2026).
      */
-    private fun text(base: String, photos: MutableList<String>, page: Int, top: IntArray, before: IntArray, then: () -> Unit) {
+    private fun text(
+        base: String,
+        photos: MutableList<String>,
+        page: Int,
+        top: IntArray,
+        before: IntArray,
+        then: () -> Unit,
+        idle: Int = 0
+    ) {
         drag(
             ItemScreens.TEXT_DRAG_X,
             ItemScreens.TEXT_DRAG_FROM,
@@ -455,8 +467,10 @@ class ItemReader(
                     val now = look.page
                     if (!now.shop || ItemScreens.still(before, now.text)) {
                         look.done(null)
+                        if (now.shop && idle + 1 < TEXT_STILL_DRAGS) return@lookAgain text(base, photos, page, top, before, then, idle + 1)
                         return@lookAgain if (page > 2) back(top, 1, then) else then()
                     }
+                    if (idle > 0) screen.note("$base: game bỏ qua một lần kéo mô tả; kéo lại thì chữ chạy tiếp")
                     val name = "$base-mo-ta-$page"
                     look.done(name)
                     photos += name
