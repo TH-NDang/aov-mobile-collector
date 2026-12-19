@@ -2263,7 +2263,15 @@ class UiSmoke : Instrumentation() {
             snap("06-after-macro-tap")
             check(delivered.get()) { "Macro tap was not delivered past the panel (swallowed=$swallowed)" }
             check(panelKept) { "Macro tap closed or hid the floating panel" }
-            check(closeButton() != null) { "Macro tap folded the floating panel (legacy fold $legacyClosed, swallowed=$swallowed)" }
+            // The tap reaches the app under the panel; there "Mở bảng nổi" may make the panel again, which is fine.
+            try {
+                waitFor("Collapse button not back") { closeButton() != null }
+            } catch (e: IllegalStateException) {
+                val foldField = CollectorService::class.java.getDeclaredField("compact").apply { isAccessible = true }
+                var folded = false
+                runOnMainSync { folded = foldField.getBoolean(service!!) }
+                error("Macro tap folded the floating panel (folded $folded, legacy fold $legacyClosed, swallowed=$swallowed)")
+            }
             runOnMainSync { check(service!!.captureProgressView?.visibility == View.VISIBLE) { "Progress overlay did not return" } }
             closeHistory()
 
