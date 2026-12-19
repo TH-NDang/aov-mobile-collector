@@ -1096,7 +1096,7 @@ class CollectorService : AccessibilityService() {
     private var sideSheet: SideSheet? = null
 
     /** The last photo of the run, for the panel while it goes: what it shows and a small copy of it. */
-    private class Shot(val run: String, val title: String, val step: String, val thumb: Bitmap?)
+    private class Shot(val run: String, val title: String, val step: String, val thumb: Bitmap?, val hero: Int? = null)
 
     private var lastShot: Shot? = null
 
@@ -1479,10 +1479,13 @@ class CollectorService : AccessibilityService() {
         val at = if (macro?.hash == m.hash && runId.isNotEmpty()) index else step
         val (count, percent) = runCount(m, at, phase)
         val shot = lastShot?.takeIf { it.run == runId && runId.isNotEmpty() }
+        // On to the next hero before its first photo: its number, not the name and photo of the hero before.
+        val hero = heroNumber(m, at, phase == PanelState.Phase.RUNNING || phase == PanelState.Phase.BUSY)
+        val fresh = shot?.takeUnless { hero != null && it.hero != null && it.hero != hero }
         return base.copy(
-            now = shot?.title?.ifEmpty { null },
-            step = shot?.step?.ifEmpty { null },
-            thumb = shot?.thumb,
+            now = fresh?.title?.ifEmpty { null } ?: hero?.takeIf { shot != null }?.let { "Tướng $it" },
+            step = fresh?.step?.ifEmpty { null },
+            thumb = fresh?.thumb,
             reason = lastStatus.takeIf { phase == PanelState.Phase.PAUSED },
             count = count,
             percent = percent,
@@ -1493,6 +1496,22 @@ class CollectorService : AccessibilityService() {
     }
 
     /** How far a run is, in its own unit ("23 / 129 tướng"), and the share done; null where the end is not known. */
+
+    /**
+     * The hero a run down the hero list is on, from 1, at the step [at]. Running, [at] is the step going now; paused,
+     * it is the step to go next, so the hero is the one of the last step done: the same hero before and after Tạm dừng.
+     * Null for other tasks.
+     */
+    private fun heroNumber(m: Macro, at: Int, going: Boolean): Int? {
+        val mode = m.json.optString("collectionMode")
+        if (mode != "all" && mode != "pick") return null
+        val heroes = m.json.optInt("heroCount", 1)
+        val lead = if (m.json.optBoolean("openGame")) 2 else 1
+        val perHero = ((m.steps.length() - lead) / heroes).coerceAtLeast(1)
+        val last = if (going) at else (at - 1).coerceAtLeast(lead)
+        return (last - lead).coerceAtLeast(0) / perHero + 1
+    }
+
     private fun runCount(m: Macro, at: Int, phase: PanelState.Phase): Pair<String?, Int?> {
         val mode = m.json.optString("collectionMode")
         val ended = phase == PanelState.Phase.DONE || phase == PanelState.Phase.STOPPED
@@ -1509,11 +1528,8 @@ class CollectorService : AccessibilityService() {
                 val known = mode == "pick" || listTotal != null || heroes < BuiltInMacros.ALL
                 val target = if (mode == "pick") heroes else minOf(heroes, listTotal ?: heroes)
                 val done = ((at - lead).coerceAtLeast(0) / perHero).coerceAtMost(target)
-                // Running, [at] is the step going now; paused, it is the step to go next, so the hero shown is the one
-                // of the last step done: the same hero before and after Tạm dừng.
                 val going = phase == PanelState.Phase.RUNNING || phase == PanelState.Phase.BUSY
-                val last = if (going) at else (at - 1).coerceAtLeast(lead)
-                val current = minOf(target, (last - lead).coerceAtLeast(0) / perHero + 1)
+                val current = minOf(target, heroNumber(m, at, going) ?: 1)
                 if (known) "$current / $target tướng" to done * 100 / maxOf(1, target) else "Tướng $current" to null
             }
             "single" -> null to at * 100 / maxOf(1, m.steps.length())
@@ -1988,10 +2004,15 @@ class CollectorService : AccessibilityService() {
                 val fresh = kept.isNotEmpty() && kept.none { HeroFinder.same(it, HeroNames.slug(n)) }
                 chips.addView(nameChip(n, fresh, null))
             }
-            for (n in ticked.filter { t -> read.none { same(it, t) } }) {
+            // Ticked names too: one chip a hero, also between two spellings both kept from earlier runs.
+            val tickedShown = ticked.fold(ArrayList<String>()) { shown, t ->
+                if ((read + shown).none { same(it, t) }) shown += t
+                shown
+            }
+            for (n in tickedShown) {
                 chips.addView(
                     nameChip(n, false) {
-                        ticked.remove(n)
+                        ticked.removeAll { same(it, n) }
                         refresh()
                     }
                 )
@@ -7086,11 +7107,14 @@ class CollectorService : AccessibilityService() {
             true
         )
         val folder = file.parentFile
-        val hero = try {
-            JSONObject(File(folder, "hero.json").readText()).optString("name")
+        val card = try {
+            JSONObject(File(folder, "hero.json").readText())
         } catch (_: Exception) {
-            ""
+            null
         }
+        val hero = card?.optString("name").orEmpty()
+        // "hero-002": the second hero of the run.
+        val number = card?.optString("captureKey")?.removePrefix("hero-")?.toIntOrNull()
         val name = folder?.name.orEmpty()
         val title = when {
             hero.isNotBlank() && hero != "Chưa rõ tên" -> hero
@@ -7101,7 +7125,7 @@ class CollectorService : AccessibilityService() {
         }
         val step = CaptureHistory.description(file.relativeTo(File(filesDir, "captures")).invariantSeparatorsPath)
             .takeUnless { it == "Ảnh chụp màn hình" }.orEmpty()
-        Shot(run, title, step, thumb)
+        Shot(run, title, step, thumb, number)
     } catch (e: Throwable) {
         null
     }

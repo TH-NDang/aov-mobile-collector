@@ -545,12 +545,7 @@ class MainActivity : Activity() {
         inner.addView(
             Ui.button(this, "Mở bảng nổi", true) { openPanel() }.apply {
                 contentDescription = "Bảng nổi"
-                getDrawable(R.drawable.ic_panel_play)?.mutate()?.apply {
-                    setTint(Ui.colors.onAccent)
-                    setBounds(0, 0, dp(16), dp(16))
-                }?.let { setCompoundDrawables(it, null, null, null) }
-                compoundDrawablePadding = dp(8)
-                gravity = Gravity.CENTER
+                Ui.glyph(this, R.drawable.ic_panel_play, Ui.colors.onAccent, gap = 8)
             },
             LinearLayout.LayoutParams(-1, dp(48))
         )

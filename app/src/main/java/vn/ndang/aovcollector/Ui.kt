@@ -242,14 +242,56 @@ object Ui {
         isChecked = on
         showText = false
         minHeight = dp(c, 48)
-        // On reads as lit: a white knob on a light track over the game, a white knob on an ink track on paper.
+        // On reads as lit: a white knob on a light track over the game, a white knob on an ink track on paper. The
+        // track is drawn here: Android's own lays its colour at a third, which left the "on" track dark.
         thumbTintList = checkedColors(Color.WHITE, if (colors === DARK) Color.rgb(132, 134, 142) else Color.WHITE)
-        trackTintList =
+        val dark = colors === DARK
+        val track =
             checkedColors(
-                if (colors === DARK) Color.rgb(176, 178, 186) else colors.accentFill,
-                if (colors === DARK) Color.rgb(54, 56, 63) else Color.rgb(200, 202, 207)
+                if (dark) Color.rgb(176, 178, 186) else colors.accentFill,
+                if (dark) Color.rgb(54, 56, 63) else Color.rgb(200, 202, 207)
             )
+        trackDrawable =
+            GradientDrawable().apply {
+                cornerRadius = dp(c, 7).toFloat()
+                setSize(dp(c, 36), dp(c, 14))
+                color = track
+            }
+        trackTintList = null
         setOnCheckedChangeListener { _, checked -> change(checked) }
+    }
+
+    private val glyphFits = java.util.WeakHashMap<Button, View.OnLayoutChangeListener>()
+
+    /** An icon before a button's word, the two together in the middle of the button. Call again when the word changes. */
+    fun glyph(button: Button, icon: Int, color: Int, size: Int = 16, gap: Int = 6) {
+        val c = button.context
+        val d = c.getDrawable(icon)?.mutate()?.apply {
+            setTint(color)
+            setBounds(0, 0, dp(c, size), dp(c, size))
+        }
+        button.setCompoundDrawables(d, null, null, null)
+        button.compoundDrawablePadding = dp(c, gap)
+        button.gravity = Gravity.CENTER
+        if (button !in glyphFits) {
+            val fit = View.OnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) button.post { fitGlyph(button) } }
+            button.addOnLayoutChangeListener(fit)
+            glyphFits[button] = fit
+        }
+        fitGlyph(button)
+    }
+
+    /** Equal room on both sides of the icon and word, rather than the icon at the edge and the word apart from it. */
+    private fun fitGlyph(button: Button) {
+        val d = button.compoundDrawables[0] ?: return
+        if (button.width == 0) return
+        val content = d.bounds.width() + button.compoundDrawablePadding + button.paint.measureText(button.text.toString())
+        val side = ((button.width - content) / 2f).toInt().coerceAtLeast(dp(button.context, 8))
+        if (button.paddingLeft != side ||
+            button.paddingRight != side
+        ) {
+            button.setPadding(side, button.paddingTop, side, button.paddingBottom)
+        }
     }
 
     /** One choice among a few, side by side; the chosen one is filled. Each is a radio button for screen readers. */
