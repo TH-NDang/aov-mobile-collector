@@ -2229,7 +2229,10 @@ class UiSmoke : Instrumentation() {
             SystemClock.sleep(1500)
             var legacyClosed = false
             runOnMainSync {
-                legacyClosed = service!!.panelView == null || closeButton() == null
+                // Folded to the bubble by the collapse button under the tap; read from the service, not the
+                // accessibility tree, which may still list the old window here.
+                val compact = CollectorService::class.java.getDeclaredField("compact").apply { isAccessible = true }
+                legacyClosed = service!!.panelView == null || compact.getBoolean(service!!)
                 if (legacyClosed) {
                     service!!.showPanel()
                 } else {
@@ -2259,7 +2262,8 @@ class UiSmoke : Instrumentation() {
             }
             snap("06-after-macro-tap")
             check(delivered.get()) { "Macro tap was not delivered past the panel (swallowed=$swallowed)" }
-            check(panelKept && closeButton() != null) { "Macro tap closed or hid the floating panel" }
+            check(panelKept) { "Macro tap closed or hid the floating panel" }
+            check(closeButton() != null) { "Macro tap folded the floating panel (legacy fold $legacyClosed, swallowed=$swallowed)" }
             runOnMainSync { check(service!!.captureProgressView?.visibility == View.VISIBLE) { "Progress overlay did not return" } }
             closeHistory()
 
