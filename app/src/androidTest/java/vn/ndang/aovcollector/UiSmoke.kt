@@ -2263,14 +2263,32 @@ class UiSmoke : Instrumentation() {
             snap("06-after-macro-tap")
             check(delivered.get()) { "Macro tap was not delivered past the panel (swallowed=$swallowed)" }
             check(panelKept) { "Macro tap closed or hid the floating panel" }
-            // The tap reaches the app under the panel; there "Mở bảng nổi" may make the panel again, which is fine.
+            // The tap reaches the app under the panel; there "Mở bảng nổi" makes the panel again while it is still
+            // shielded, and Android may leave that window out of the accessibility tree for a while. So the panel is
+            // read from the service: open, not folded, touchable, its collapse button shown.
+            val foldField = CollectorService::class.java.getDeclaredField("compact").apply { isAccessible = true }
+
+            fun collapseShown(view: View): Boolean {
+                if (view.contentDescription?.toString() == "Thu gọn bảng nổi" && view.isShown) return true
+                return view is android.view.ViewGroup && (0 until view.childCount).any { collapseShown(view.getChildAt(it)) }
+            }
+            var panelBack = false
+            var panelSeen = ""
             try {
-                waitFor("Collapse button not back") { closeButton() != null }
+                waitFor("Panel not back") {
+                    runOnMainSync {
+                        val panel = service!!.panelView
+                        val flags = (panel?.layoutParams as? android.view.WindowManager.LayoutParams)?.flags ?: 0
+                        val touchable = flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0
+                        val folded = foldField.getBoolean(service!!)
+                        val collapse = panel != null && collapseShown(panel)
+                        panelBack = panel?.isAttachedToWindow == true && !folded && touchable && collapse
+                        panelSeen = "attached ${panel?.isAttachedToWindow}, folded $folded, touchable $touchable, collapse $collapse"
+                    }
+                    panelBack
+                }
             } catch (e: IllegalStateException) {
-                val foldField = CollectorService::class.java.getDeclaredField("compact").apply { isAccessible = true }
-                var folded = false
-                runOnMainSync { folded = foldField.getBoolean(service!!) }
-                error("Macro tap folded the floating panel (folded $folded, legacy fold $legacyClosed, swallowed=$swallowed)")
+                error("Macro tap folded or locked the floating panel: $panelSeen, legacy fold $legacyClosed, swallowed=$swallowed")
             }
             runOnMainSync { check(service!!.captureProgressView?.visibility == View.VISIBLE) { "Progress overlay did not return" } }
             closeHistory()
