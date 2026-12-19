@@ -25,6 +25,16 @@ class ProCombosTest {
             word("Ph.án khác", .89, .91)
         )
 
+    /** The test server's words (19/12/2026): "Hệ thống đề cử", and "Phương án cho Pro" in two lines read apart. */
+    @Test
+    fun theTestServersWordsAreThePopupAndItsProTab() {
+        val test = listOf(word("Hệ thống đề cử", .22, .116), word("Phương án", .22, .44), word("cho Pro", .22, .47))
+        assertTrue(ProComboScreens.popup(test))
+        assertEquals("cho Pro", ProComboScreens.proTab(test)?.text)
+        assertFalse(ProComboScreens.preparation(prep + test))
+        assertFalse(ProComboScreens.popup(listOf(word("Hệ thống đề cử", .22, .116))))
+    }
+
     private inner class Fake(var rows: List<String>, val journal: JSONObject = JSONObject()) : ProComboReader.Screen {
         override var alive = true
         var popupOpen = false

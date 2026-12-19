@@ -1,4 +1,13 @@
-# AOV Mobile Collector — v0.13.79
+# AOV Mobile Collector — v0.13.80
+
+## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm
+
+Thử trên điện thoại người dùng ngày 19/12/2026 (v0.13.78, bản chính thức): Trang phục Max 10, Mina 11, Zip 7 khớp với lưới; Trang bị tab Công đủ 32 món.
+
+- **Danh sách tướng bị game đưa về đầu:** chụp xong Max, game đưa danh sách Tất cả tướng về đầu trong lúc trang tướng còn mở. App thấy danh sách không còn ở chỗ cũ nên tạm dừng ("Màn hình không còn là danh sách tướng như lúc trước"), phải bấm Tiếp tục. Giờ app ghi "Danh sách không còn ở chỗ cũ…", tự vuốt về đầu danh sách, đếm lại rồi đi tiếp. Tên đã đọc ở lượt đi trước vẫn giữ, nên đi lại đoạn đầu nhanh.
+- **Mô tả trang bị bị cắt:** "Thương khung kiếm" thiếu 6 dòng cuối vì game bỏ qua một lần kéo, app tưởng chữ đã hết. Giờ phải hai lần kéo liền nhau mà chữ không chạy thì mới coi là hết; nếu lần kéo lại làm chữ chạy tiếp, nhật ký ghi "game bỏ qua một lần kéo mô tả".
+- **Đề cử Pro trên máy chủ thử nghiệm:** cửa sổ ghi "Hệ thống đề cử" (bản chính "Hệ thống đề xuất") và tab "Phương án cho Pro" hai dòng (bản chính "Đề cử Pro"). App nhận cả hai cách ghi. Tab Pro ở máy chủ thử nghiệm hiện đang trống.
+- Kiểm thử: `HeroGridTest.aListPutBackAtItsTopIsCountedAgainNotAStop`, `ItemReaderTest.aDragTheGameLetPassIsMadeAgain`, `ProCombosTest.theTestServersWordsAreThePopupAndItsProTab`.
 
 ## v0.13.79: Giao diện mới, hộp bên cạnh bảng nổi
 
