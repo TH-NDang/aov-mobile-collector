@@ -73,7 +73,13 @@ internal object QuickSettingsSmoke {
 
         fun tapView(view: View) {
             waitFor("Control did not lay out") { main(test) { view.isShown && view.width > 0 && view.height > 0 } }
-            val rect = main(test) { bounds(view) }
+            // A short box (keyboard up on the test phone) scrolls the control into view first.
+            main(test) { view.requestRectangleOnScreen(Rect(0, 0, view.width, view.height), true) }
+            test.waitForIdleSync()
+            val (shown, window) = main(test) { bounds(view) to bounds(view.rootView) }
+            // Only the part of the control inside its own window can be touched.
+            val rect = Rect(shown)
+            check(rect.intersect(window)) { "Control $shown is outside its window $window" }
             tap(automation, rect)
             test.waitForIdleSync()
         }
@@ -525,7 +531,7 @@ internal object QuickSettingsSmoke {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, rect.exactCenterX(), rect.exactCenterY(), 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
-                check(automation.injectInputEvent(event, true))
+                check(automation.injectInputEvent(event, true)) { "Touch at ${rect.centerX()},${rect.centerY()} was not taken" }
             } finally {
                 event.recycle()
             }
