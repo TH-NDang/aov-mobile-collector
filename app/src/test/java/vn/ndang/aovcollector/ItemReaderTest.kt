@@ -33,6 +33,9 @@ class ItemReaderTest {
         /** Drags that move the text of these items, for texts other than two drags long. */
         var textPages = emptyMap<String, Int>()
 
+        /** Item and text page at which the game lets one drag up pass without moving the text. */
+        val passOnce = HashSet<Pair<String?, Int>>()
+
         /** Pages of a text whose lowest line is grey, which the screen reader once missed: no textEnds there. */
         var grey = emptySet<Pair<String, Int>>()
 
@@ -188,7 +191,7 @@ class ItemReaderTest {
             when {
                 window -> if (toX < x && buildsPage == 0 && (builds[chosen] ?: 0) > 7) buildsPage = 1
                 abs(x - ItemScreens.TEXT_DRAG_X) < .01 -> if (toY < y) {
-                    if (textPage < (textPages[chosen] ?: if (chosen in long) 2 else 0)) textPage++
+                    if (!passOnce.remove(chosen to textPage) && textPage < (textPages[chosen] ?: if (chosen in long) 2 else 0)) textPage++
                 } else {
                     flicks++
                     textPage = maxOf(0, textPage - (flickBack ?: textPage))
@@ -296,6 +299,24 @@ class ItemReaderTest {
         )
         // One flick brings it two pages up only: flicked again until it shows its start.
         assertEquals(2, game.flicks)
+        assertEquals(listOf("cong-02"), game.items.single { it.name == "A 2" }.photos)
+    }
+
+    /** "Thương khung kiếm" (19/12/2026): the game let one drag pass, and the reader took the text as ended 6 lines early. */
+    @Test
+    fun aDragTheGameLetPassIsMadeAgain() {
+        val cong = Tab(listOf(names("A", 2), emptyList(), emptyList()))
+        val game = Game(listOf(cong)).apply {
+            textPages = mapOf("A 1" to 3)
+            passOnce += "A 1" to 1
+        }
+        game.run(reader(game, options = ItemReader.Options(text = true, details = false)))
+        assertTrue(game.outcome.toString(), game.outcome is ItemReader.Outcome.Done)
+        assertEquals(
+            listOf("cong-01", "cong-01-mo-ta-2", "cong-01-mo-ta-3", "cong-01-mo-ta-4"),
+            game.items.single { it.name == "A 1" }.photos
+        )
+        assertTrue(game.notes.toString(), game.notes.any { it.contains("game bỏ qua một lần kéo") })
         assertEquals(listOf("cong-02"), game.items.single { it.name == "A 2" }.photos)
     }
 
