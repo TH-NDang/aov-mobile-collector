@@ -1,4 +1,12 @@
-# AOV Mobile Collector — v0.13.76
+# AOV Mobile Collector — v0.13.77
+
+## v0.13.77: Chiến khu chọn dòng đầu ở hộp "Vào chiến khu"
+
+Người dùng yêu cầu ngày 19/12/2026: chọn khu vực chung chung, thấy dòng đầu là chọn, để không phụ thuộc ngôn ngữ.
+
+- **Hộp "Vào chiến khu"** (tài khoản chưa có khu vực): app mở lần lượt ô Quốc gia, ô Khu vực, ô Tỉnh và chạm **dòng đầu tiên** của mỗi danh sách, rồi bấm **Xác nhận**. App không còn tìm Việt Nam, Miền Trung, Đắk Lắk theo tên và không kéo danh sách tỉnh nữa, nên tên vùng viết khác, đọc sai dấu hay là tiếng khác cũng chọn được như nhau. Vẫn không bao giờ bấm "Chưa chỉnh".
+- **Bảng cần chụp** trong cửa sổ Chiến khu ghi chung là **Quốc gia**, **Miền**, **Tỉnh** (trước là "Việt Nam (quốc gia)", "Miền (ví dụ Miền Trung)", "Tỉnh (ví dụ Đắk Lắk)"), vì tên các tab trong game đi theo khu vực của tài khoản.
+- Kiểm thử: kịch bản đi trọn đường từ sảnh chọn đúng dòng đầu của ba danh sách (Việt Nam, Miền Bắc, Thanh Hóa) và không kéo danh sách tỉnh.
 
 ## v0.13.76: Trang phục không dừng ở Zip, chụp tướng chờ trang tải xong, chọn tướng bằng danh sách dán
 

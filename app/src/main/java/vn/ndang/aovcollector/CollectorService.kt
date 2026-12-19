@@ -2458,7 +2458,7 @@ class CollectorService : AccessibilityService() {
         body.addView(
             Ui.text(
                 c,
-                "Từ sảnh, app vào Đấu hạng → Chiến khu (qua các màn mở mùa mới và chọn khu vực nếu có), rồi lần lượt chọn từng tướng trong Chọn tướng (bỏ tích Đã nhận, chạy hết tướng) và chụp bảng xếp hạng người chơi của tướng đó.",
+                "Từ sảnh, app vào Đấu hạng → Chiến khu (qua các màn mở mùa mới; nếu game hỏi khu vực thì chọn dòng đầu mỗi ô), rồi lần lượt chọn từng tướng trong Chọn tướng (bỏ tích Đã nhận, chạy hết tướng) và chụp bảng xếp hạng người chơi của tướng đó.",
                 14f
             )
         )
@@ -2469,7 +2469,7 @@ class CollectorService : AccessibilityService() {
             textSize = 14f
             isChecked = on
         }.also { body.addView(it) }
-        // Việt Nam's top three and "Số 1 máy chủ" unless chosen otherwise last time; the others when chosen.
+        // The country's top three and "Số 1 máy chủ" unless chosen otherwise last time; the others when chosen.
         val saved =
             uiPrefs.getString("boardWants", null)?.split(',')?.map { it.substringBefore(':') }?.toSet()
                 ?: BoardScreens.DEFAULT.map { it.tab.slug }.toSet()
@@ -2485,11 +2485,11 @@ class CollectorService : AccessibilityService() {
         val tabs = order.associateWith { t ->
             check(
                 when (t) {
-                    BoardScreens.Tab.COUNTRY -> "Việt Nam (quốc gia)"
+                    BoardScreens.Tab.COUNTRY -> "Quốc gia"
                     BoardScreens.Tab.TOP -> "Số 1 máy chủ (người mạnh nhất mỗi miền, 1 ảnh)"
                     BoardScreens.Tab.SERVER -> "Toàn máy chủ"
-                    BoardScreens.Tab.PROVINCE -> "Tỉnh (ví dụ Đắk Lắk)"
-                    BoardScreens.Tab.AREA -> "Miền (ví dụ Miền Trung)"
+                    BoardScreens.Tab.PROVINCE -> "Tỉnh"
+                    BoardScreens.Tab.AREA -> "Miền"
                 },
                 t.slug in saved
             )
@@ -2498,7 +2498,7 @@ class CollectorService : AccessibilityService() {
         body.addView(
             Ui.text(
                 c,
-                "Chụp danh sách tới hạng này ở Tỉnh, Miền, Việt Nam, Toàn máy chủ (và mở từng người nếu chọn bên dưới). ${BoardScreens.ALL} là hết danh sách.",
+                "Chụp danh sách tới hạng này ở Tỉnh, Miền, Quốc gia, Toàn máy chủ (và mở từng người nếu chọn bên dưới). ${BoardScreens.ALL} là hết danh sách.",
                 12f,
                 Ui.muted
             )
