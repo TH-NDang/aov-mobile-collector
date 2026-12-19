@@ -165,9 +165,6 @@ object BoardScreens {
     val REGION_X = doubleArrayOf(.3525, .5, .6475)
     const val REGION_Y = .4856
 
-    /** What to choose: Việt Nam, Miền Trung, Đắk Lắk, as the user asked; any will do when one is missing. */
-    val REGION_WANTED = arrayOf("vietnam", "mientrung", "daklak")
-
     fun page(words: List<GameScreens.Word>, lobby: Boolean): Page = when {
         // A player's page opened from the ranking, "Thông tin kiện tướng"; its "Số 1 máy chủ…" title is lower down.
         // When its title is not read: two of its own labels, which neither the ranking nor a player's card has.
@@ -504,7 +501,6 @@ class BoardReader(
     private var steps = 0
     private var waits = 0
     private var regionTries = 0
-    private var regionScrolls = 0
 
     /** Top of the grid's first row when it is scrolled to the top, measured each time the grid is opened. */
     private var rowZero = .3426
@@ -648,7 +644,10 @@ class BoardReader(
         }
     }
 
-    /** "Vào chiến khu": Việt Nam, Miền Trung, Đắk Lắk, one drop-down at a time, then Xác nhận. */
+    /**
+     * "Vào chiến khu": the first line of each drop-down's list, one drop-down at a time, then Xác nhận. As the user
+     * asked (19/12/2026), place names are never looked for, so another language or region chooses just as well.
+     */
     private fun region(l: Look) {
         if (++regionTries >
             20
@@ -659,15 +658,8 @@ class BoardReader(
         val r = BoardScreens.region(l.words)
         val open = r.open
         if (open != null && r.options.isNotEmpty()) {
-            val wanted = r.options.firstOrNull { it.plain.contains(BoardScreens.REGION_WANTED[open]) }
-            // The province list is long: scroll it a little to find Đắk Lắk, else any province will do.
-            if (wanted == null && open == 2 && regionScrolls < 3) {
-                regionScrolls++
-                l.done(null)
-                return drag(BoardScreens.REGION_X[2], .85, .62, false, 1000, "region.scroll") { navigate() }
-            }
-            val pick = wanted ?: r.options.first()
-            return go(l, "Vào chiến khu: chọn ${pick.text}", pick.x, pick.y, 1200, "region.option.$open", true)
+            val pick = r.options.first()
+            return go(l, "Vào chiến khu: chọn dòng đầu (${pick.text})", pick.x, pick.y, 1200, "region.option.$open", true)
         }
         val boxes = r.boxes
         when {

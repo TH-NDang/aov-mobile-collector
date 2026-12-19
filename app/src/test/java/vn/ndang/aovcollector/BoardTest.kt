@@ -780,8 +780,9 @@ class BoardTest {
             game.kept
         )
         assertEquals("Hero3", game.names[3])
-        // Việt Nam, Miền Trung and Đắk Lắk, found after scrolling the provinces.
-        assertEquals(listOf("Việt Nam", "Miền Trung", "Đắk Lắk"), listOf(game.country, game.area, game.province))
+        // The first line of each list, whatever its name: no place is looked for, and the long province list is never dragged.
+        assertEquals(listOf("Việt Nam", "Miền Bắc", "Thanh Hóa"), listOf(game.country, game.area, game.province))
+        assertTrue(game.calibrationActions.none { it.id.startsWith("board.v1.region.scroll") })
         // Never the ranked page's "Đấu hạng", which starts a match, nor "Chưa chỉnh".
         assertTrue(game.taps.none { abs(it.first - .795) < .03 && abs(it.second - .867) < .03 })
         assertTrue(game.taps.none { abs(it.first - .41) < .02 && abs(it.second - .789) < .02 })
