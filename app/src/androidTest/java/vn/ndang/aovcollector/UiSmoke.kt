@@ -1582,7 +1582,16 @@ class UiSmoke : Instrumentation() {
                 chooserClick()
                 chooserClick()
             }
-            runOnMainSync { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            runOnMainSync {
+                // Earlier drag checks leave the panel anywhere; the picker is looked at from the panel's first place.
+                val service = CollectorService.current ?: error("Task picker service missing")
+                val params = CollectorService::class.java.getDeclaredField("panelParams").apply { isAccessible = true }
+                (params.get(service) as? android.view.WindowManager.LayoutParams)?.apply {
+                    x = Ui.dp(service, 8)
+                    y = Ui.dp(service, 60)
+                }
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
             SystemClock.sleep(1200)
             chooserClick()
             snap("02-task-picker")
@@ -1603,7 +1612,11 @@ class UiSmoke : Instrumentation() {
                 val panel = service.panelView ?: error("Panel missing")
                 val boxAt = IntArray(2).also { box.getLocationOnScreen(it) }
                 val panelAt = IntArray(2).also { panel.getLocationOnScreen(it) }
-                check(boxAt[0] >= panelAt[0] + panel.width || boxAt[0] + box.width <= panelAt[0]) { "Task box covers the panel" }
+                val boxRect = Rect(boxAt[0], boxAt[1], boxAt[0] + box.width, boxAt[1] + box.height)
+                val panelRect = Rect(panelAt[0], panelAt[1], panelAt[0] + panel.width, panelAt[1] + panel.height)
+                check(!Rect.intersects(boxRect, panelRect)) {
+                    "Task box covers the panel: panel $panelRect box $boxRect; ${(sheetField.get(service) as SideSheet).placement}"
+                }
                 // Every built-in entry, in the picker's order (TaskIcons.builtInModes).
                 val titles = CollectorService.TASK_NAMES
                 check(titles.size == TaskIcons.builtInModes.size) { "Task picker entries changed" }

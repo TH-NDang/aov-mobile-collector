@@ -77,6 +77,9 @@ class PanelOverlayGeometryTest {
             assertTrue(box.x >= 0 && box.x + box.width <= 411)
             assertTrue(box.y >= 276 || box.y + box.height <= 592)
         }
+        // Small phone turned sideways, panel in the middle, no height under or over it: the wider side, narrowed.
+        val sideways = PanelOverlayGeometry.sheet(683, 387, 168, 8, 244, 260, 330, 280, 8, 8)
+        assertEquals(PanelOverlayGeometry.Target(420, 8, 255, 371), sideways)
         // Tiny: no room anywhere, it lies over the panel but never wider than the screen.
         val tiny = PanelOverlayGeometry.sheet(200, 120, 0, 0, 120, 100, 330, 280, 8, 8)
         assertTrue(tiny.width <= 200 - 16 && tiny.height == 104)

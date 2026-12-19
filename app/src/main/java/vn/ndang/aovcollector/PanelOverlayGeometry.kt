@@ -31,8 +31,9 @@ internal object PanelOverlayGeometry {
      * [width] x [height], origin at its top left; the panel at [panelX], [panelY], [panelWidth] x [panelHeight]. The
      * box takes the full height less [margin] above and below, and [preferred] width, on the side of the panel with
      * room for it (the right first), narrowed down to [least]. When neither side has room (a phone held upright), it
-     * goes under the panel, or over it when there is more room above, still never on the panel. Only when neither
-     * has [least] / 2 of height does it lie over the panel, centred.
+     * goes under the panel, or over it when there is more room above, still never on the panel. When neither has
+     * [least] / 2 of height either (a small screen turned sideways, the panel in its middle), the wider side still
+     * takes it down to two thirds of [least]. Only below that does it lie over the panel, centred.
      */
     fun sheet(
         width: Int,
@@ -54,21 +55,19 @@ internal object PanelOverlayGeometry {
         val below = height - margin - (panelY + panelHeight + gap)
         val above = panelY - gap - margin
         val x = panelX.coerceIn(margin.coerceAtMost(width - boxWidth), maxOf(0, width - margin - boxWidth))
+        // The wider side, the box as wide as the room there.
+        val beside = if (right >= left) Target(panelX + panelWidth + gap, top, right, boxHeight) else Target(margin, top, left, boxHeight)
         return when {
             right >= boxWidth -> Target(panelX + panelWidth + gap, top, boxWidth, boxHeight)
             left >= boxWidth -> Target(panelX - gap - boxWidth, top, boxWidth, boxHeight)
-            maxOf(left, right) >= least ->
-                if (right >= left) {
-                    Target(panelX + panelWidth + gap, top, right, boxHeight)
-                } else {
-                    Target(margin, top, left, boxHeight)
-                }
+            maxOf(left, right) >= least -> beside
             maxOf(below, above) >= least / 2 ->
                 if (below >= above) {
                     Target(x, panelY + panelHeight + gap, boxWidth, below)
                 } else {
                     Target(x, margin, boxWidth, above)
                 }
+            maxOf(left, right) >= least * 2 / 3 -> beside
             else -> Target(((width - boxWidth) / 2).coerceAtLeast(0), top, boxWidth, boxHeight)
         }
     }
