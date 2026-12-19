@@ -207,7 +207,7 @@ internal class SideSheet(
                 return super.dispatchKeyEvent(event)
             }
         }.apply {
-            background = Ui.shape(Color.argb(250, 15, 16, 19), dp(16), Color.argb(26, 255, 255, 255))
+            background = Ui.shape(Color.rgb(15, 16, 19), dp(16), Color.argb(26, 255, 255, 255))
             clipToOutline = true
             elevation = dp(8).toFloat()
         }

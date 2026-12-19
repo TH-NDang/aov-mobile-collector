@@ -347,7 +347,14 @@ internal class FloatingPanel private constructor(private val context: Context, p
         step.text = s.step.orEmpty()
         show(step, !s.step.isNullOrEmpty())
         if (s.thumb != null) thumb.setImageBitmap(s.thumb) else thumb.setImageDrawable(null)
-        show(thumb, s.thumb != null)
+        // Between two heroes there is no photo yet: the place stays, so Tạm dừng and Dừng do not jump under a finger.
+        thumb.visibility = if (s.thumb != null) {
+            View.VISIBLE
+        } else if (going) {
+            View.INVISIBLE
+        } else {
+            View.GONE
+        }
 
         show(state, paused || ended)
         state.text = when (p) {

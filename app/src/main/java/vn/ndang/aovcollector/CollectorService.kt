@@ -1218,7 +1218,7 @@ class CollectorService : AccessibilityService() {
                 setPadding(padding, padding, padding, padding)
             }
             background = Ui.shape(
-                Color.argb(250, 15, 16, 19),
+                Color.rgb(15, 16, 19),
                 dp(if (compact) PanelOverlayGeometry.COMPACT_SIZE_DP / 2 else 16),
                 Color.argb(26, 255, 255, 255)
             )
@@ -2004,11 +2004,19 @@ class CollectorService : AccessibilityService() {
         fun renderNames() = Ui.overGame {
             chips.removeAllViews()
             // One chip a hero, as the run takes them: a name spelt two ways ("Supenman", "Superman") is one hero.
+            val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
+
+            fun met(name: String) = HeroNames.slug(name) in kept
+            // A spelling met in earlier runs wins over a typo of it.
             val read = fromText().fold(ArrayList<String>()) { shown, name ->
-                if (shown.none { same(it, name) }) shown += name
+                val at = shown.indexOfFirst { same(it, name) }
+                if (at < 0) {
+                    shown += name
+                } else if (!met(shown[at]) && met(name)) {
+                    shown[at] = name
+                }
                 shown
             }
-            val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
             for (n in read) {
                 val fresh = kept.isNotEmpty() && kept.none { HeroFinder.same(it, HeroNames.slug(n)) }
                 chips.addView(nameChip(n, fresh, null))
