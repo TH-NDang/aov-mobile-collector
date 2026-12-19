@@ -28,8 +28,8 @@ import android.widget.TextView
  */
 internal class SideSheet(
     private val context: Context,
-    /** The panel's window: its x and width, in the safe area's space; null when the panel is not shown. */
-    private val anchor: () -> Pair<Int, Int>?,
+    /** The panel's window: its place and size, in the safe area's space; null when the panel is not shown. */
+    private val anchor: () -> android.graphics.Rect?,
     /** A tap swallowed while the box was hidden: the macro sends it again. */
     private val swallowed: () -> Unit,
     private val closed: () -> Unit
@@ -157,8 +157,19 @@ internal class SideSheet(
         val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         val width = maxOf(1, metrics.bounds.width() - insets.left - insets.right)
         val height = maxOf(1, metrics.bounds.height() - insets.top - insets.bottom)
-        val (x, w) = anchor() ?: (0 to 0)
-        val target = PanelOverlayGeometry.sheet(width, height, x, w, dp(PREFERRED_DP), dp(LEAST_DP), dp(GAP_DP), dp(MARGIN_DP))
+        val panel = anchor() ?: android.graphics.Rect()
+        val target = PanelOverlayGeometry.sheet(
+            width,
+            height,
+            panel.left,
+            panel.top,
+            panel.width(),
+            panel.height(),
+            dp(PREFERRED_DP),
+            dp(LEAST_DP),
+            dp(GAP_DP),
+            dp(MARGIN_DP)
+        )
         val changed = p.x != target.x || p.y != target.y || p.width != target.width || p.height != target.height
         p.x = target.x
         p.y = target.y

@@ -56,23 +56,29 @@ class PanelOverlayGeometryTest {
 
     @Test fun sheetOpensBesideThePanelOnTheSideWithRoom() {
         // Landscape phone, 914 x 411 dp safe area at density 1; panel at the left edge.
-        val right = PanelOverlayGeometry.sheet(914, 411, 8, 244, 330, 280, 8, 8)
+        val right = PanelOverlayGeometry.sheet(914, 411, 8, 8, 244, 260, 330, 280, 8, 8)
         assertEquals(PanelOverlayGeometry.Target(260, 8, 330, 395), right)
         // Panel dragged to the right edge: the box opens on its left.
-        val left = PanelOverlayGeometry.sheet(914, 411, 662, 244, 330, 280, 8, 8)
+        val left = PanelOverlayGeometry.sheet(914, 411, 662, 8, 244, 260, 330, 280, 8, 8)
         assertEquals(PanelOverlayGeometry.Target(324, 8, 330, 395), left)
     }
 
-    @Test fun narrowScreenNarrowsTheBoxThenLaysItOverThePanel() {
+    @Test fun narrowScreenNarrowsTheBoxThenPutsItUnderOrOverThePanel() {
         // 300 dp free on the right: narrower than wished, still beside the panel.
-        val narrow = PanelOverlayGeometry.sheet(600, 400, 40, 244, 330, 280, 8, 8)
+        val narrow = PanelOverlayGeometry.sheet(600, 400, 40, 8, 244, 260, 330, 280, 8, 8)
         assertEquals(PanelOverlayGeometry.Target(292, 8, 300, 384), narrow)
-        // Portrait phone: no side has room, the box covers the panel, centred.
-        val over = PanelOverlayGeometry.sheet(411, 900, 8, 244, 330, 280, 8, 8)
-        assertEquals(PanelOverlayGeometry.Target(40, 8, 330, 884), over)
-        assertTrue(over.x >= 0 && over.x + over.width <= 411)
-        // Tiny: never wider than the screen.
-        val tiny = PanelOverlayGeometry.sheet(200, 120, 0, 120, 330, 280, 8, 8)
+        // Portrait phone, panel at the top: no side has room, the box goes under the panel, never on it.
+        val under = PanelOverlayGeometry.sheet(411, 900, 8, 8, 244, 260, 330, 280, 8, 8)
+        assertEquals(PanelOverlayGeometry.Target(8, 276, 330, 616), under)
+        // Panel dragged low: more room above, the box goes over it.
+        val over = PanelOverlayGeometry.sheet(411, 900, 120, 600, 244, 260, 330, 280, 8, 8)
+        assertEquals(PanelOverlayGeometry.Target(73, 8, 330, 584), over)
+        for (box in listOf(under, over)) {
+            assertTrue(box.x >= 0 && box.x + box.width <= 411)
+            assertTrue(box.y >= 276 || box.y + box.height <= 592)
+        }
+        // Tiny: no room anywhere, it lies over the panel but never wider than the screen.
+        val tiny = PanelOverlayGeometry.sheet(200, 120, 0, 0, 120, 100, 330, 280, 8, 8)
         assertTrue(tiny.width <= 200 - 16 && tiny.height == 104)
     }
 }

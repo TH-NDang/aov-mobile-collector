@@ -1357,6 +1357,8 @@ class CollectorService : AccessibilityService() {
             drag(ui.grip)
         }
         if (shielded || calibrationEditor != null) layout.visibility = View.INVISIBLE
+        // A box under or over the panel (phone held upright) follows the panel's height as its lines come and go.
+        layout.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) sideSheet?.place() }
         try {
             wm.addView(layout, params)
         } catch (e: Exception) {
@@ -1723,7 +1725,14 @@ class CollectorService : AccessibilityService() {
     private val sheet: SideSheet
         get() = sideSheet ?: SideSheet(
             this,
-            { panelParams?.takeIf { panel != null && !compact }?.let { it.x to it.width } },
+            {
+                val shown = panel
+                panelParams?.takeIf { shown != null && !compact }?.let {
+                    // Before its first layout the panel's height is not known: about the height of a ready panel.
+                    val h = shown?.height?.takeIf { it > 0 } ?: dp(260)
+                    android.graphics.Rect(it.x, it.y, it.x + it.width, it.y + h)
+                }
+            },
             { swallowed = true }
         ) { refreshPanel() }.also {
             sideSheet = it
