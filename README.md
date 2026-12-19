@@ -1,4 +1,16 @@
-# AOV Mobile Collector — v0.13.77
+# AOV Mobile Collector — v0.13.78
+
+## v0.13.78: Chạy trên máy chủ thử nghiệm Liên Quân
+
+Người dùng hỏi ngày 19/12/2026: máy chủ thử nghiệm cùng tiếng Việt thì app chạy được không. Điện thoại của người dùng có bản thử nghiệm là app riêng, tên gói `com.garena.game.kgvntest` (1.65.14.1), bên cạnh bản chính thức `com.garena.game.kgvn` (1.64.1.14). Trước bản này app chỉ mở và chạm vào bản chính thức.
+
+- **Cài đặt nhanh → Bản game:** chọn **Chính thức** hoặc **Máy chủ thử nghiệm**. Như cách vào game, chỉ đổi được khi không có lượt đang chạy hay tạm dừng, nên một lượt luôn chạy trọn trên một bản.
+- Khi chọn máy chủ thử nghiệm, app mở, theo dõi, chụp và đóng app thử nghiệm thay cho bản chính thức. Chữ trên màn hình giống bản chính thức nên các việc dùng lại cách đọc chữ hiện có. Bản thử nghiệm mới hơn bản chính thức, nên nút nào đổi chỗ thì việc đó có thể cần chỉnh thêm.
+- **Tài khoản:** máy chủ thử nghiệm có tài khoản riêng. Thêm tài khoản thử nghiệm trong Tài khoản rồi chọn nó khi bắt đầu lượt, để bước kiểm tra UID không báo sai.
+- **Sự kiện mã mời** chỉ chạy trên bản chính thức; chọn nó khi đang ở máy chủ thử nghiệm thì app báo và không bắt đầu.
+- Lượt ghi bản game trong `run.json` (`"game"`), và nhật ký ghi "Bắt đầu lượt · máy chủ thử nghiệm", để ảnh của hai bản không lẫn nhau.
+- Macro vẫn ghi `targetPackage` là bản chính thức; bản game thật sự là lựa chọn trong Cài đặt nhanh.
+- Kiểm thử: `GameVariantTest`; kiểm thử giao diện Cài đặt nhanh kiểm ô Bản game bị khóa khi đang làm hay có lượt tạm dừng, và lần bấm cũ không đổi được lựa chọn. Chưa chạy trên app thử nghiệm thật.
 
 ## v0.13.77: Chiến khu chọn dòng đầu ở hộp "Vào chiến khu"
 

@@ -1,6 +1,6 @@
 # Macro JSON
 
-`name`: chữ, số, `_`, `-`; `targetPackage`: `com.garena.game.kgvn`; `orientation`: `landscape` hoặc `portrait`; `steps`: 1–2000 bước.
+`name`: chữ, số, `_`, `-`; `targetPackage`: `com.garena.game.kgvn` (cả khi chạy trên máy chủ thử nghiệm: bản game chọn trong Cài đặt nhanh → Bản game); `orientation`: `landscape` hoặc `portrait`; `steps`: 1–2000 bước.
 
 | type | Trường | Ý nghĩa |
 |---|---|---|
