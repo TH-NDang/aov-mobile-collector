@@ -451,8 +451,8 @@ class ItemReader(
         page: Int,
         top: IntArray,
         before: IntArray,
-        then: () -> Unit,
-        idle: Int = 0
+        idle: Int = 0,
+        then: () -> Unit
     ) {
         drag(
             ItemScreens.TEXT_DRAG_X,
@@ -467,14 +467,14 @@ class ItemReader(
                     val now = look.page
                     if (!now.shop || ItemScreens.still(before, now.text)) {
                         look.done(null)
-                        if (now.shop && idle + 1 < TEXT_STILL_DRAGS) return@lookAgain text(base, photos, page, top, before, then, idle + 1)
+                        if (now.shop && idle + 1 < TEXT_STILL_DRAGS) return@lookAgain text(base, photos, page, top, before, idle + 1, then)
                         return@lookAgain if (page > 2) back(top, 1, then) else then()
                     }
                     if (idle > 0) screen.note("$base: game bỏ qua một lần kéo mô tả; kéo lại thì chữ chạy tiếp")
                     val name = "$base-mo-ta-$page"
                     look.done(name)
                     photos += name
-                    if (page < MAX_TEXT_PAGES) return@lookAgain text(base, photos, page + 1, top, now.text, then)
+                    if (page < MAX_TEXT_PAGES) return@lookAgain text(base, photos, page + 1, top, now.text, 0, then)
                     screen.note("$base: mô tả dài hơn $MAX_TEXT_PAGES ảnh; dừng kéo ở đây")
                     back(top, 1, then)
                 }
