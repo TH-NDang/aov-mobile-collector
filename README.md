@@ -1,4 +1,16 @@
-# AOV Mobile Collector — v0.13.78
+# AOV Mobile Collector — v0.13.79
+
+## v0.13.79: Giao diện mới, hộp bên cạnh bảng nổi
+
+Người dùng ngày 19/12/2026: giao diện cũ khó dùng, nhiều phần thừa; không mở phần nào đè lên bảng; ít chữ mô tả; ít màu; lo cả lúc đang chạy và các màn hình trong app. Người dùng chọn mẫu "Hộp bên cạnh bảng".
+
+- **Bảng nổi:** một màu, rộng 244 dp. Hàng trên: kéo bảng, ảnh, Cài đặt, thu gọn. Dưới là việc đang chọn (bấm để chọn việc khác), rồi nút Chạy, Dừng, Chụp.
+- **Lúc chạy:** tên tướng hay bảng đang làm, bước đang làm và ảnh vừa chụp, thanh tiến độ, "12 / 129 tướng", thời gian chạy, thời gian còn lại, số ảnh. Bảng thu gọn là vòng tròn tiến độ quanh chữ AOV.
+- **Hộp bên cạnh:** danh sách việc, form từng việc, Cài đặt, tài khoản cho lượt và Mã mời sự kiện mở trong một hộp cao bằng màn hình, đặt cạnh bảng. ‹ quay lại trang trước trong hộp, × đóng hộp. Bảng không bị che, nên nút Chạy luôn ở đó. Hộp ẩn và không nhận chạm khi macro chạm vào game, giống bảng.
+- **Form:** chọn bằng nút chia đoạn, chip và công tắc thay cho hộp thoại dài. Chân form ghi thời gian ước tính.
+- **App:** đầu trang có tên app, bánh răng Cài đặt và nút Mở bảng nổi. Cài đặt là một trang riêng. Lịch sử bớt chữ.
+- **Icon:** icon việc từ Game Icons (game-icons.net, CC BY 3.0), ghi nguồn trong Cài đặt và Hướng dẫn.
+- Kiểm thử: `PanelOverlayGeometryTest` (chỗ đặt hộp), `UiSmoke` và `QuickSettingsSmoke` đi qua hộp bên cạnh, kiểm hộp không che bảng, nút cũ của trang đã đóng không làm gì.
 
 ## v0.13.78: Chạy trên máy chủ thử nghiệm Liên Quân
 
