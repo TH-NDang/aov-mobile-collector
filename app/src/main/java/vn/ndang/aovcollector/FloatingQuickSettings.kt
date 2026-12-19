@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 
 /** Settings live inside the bounded, non-focusable panel, never a full-screen touch interceptor. */
@@ -14,6 +16,8 @@ internal object FloatingQuickSettings {
         gestureDebug: Boolean,
         entryEditable: Boolean,
         accountStatus: String,
+        variant: GameVariant,
+        onVariant: (GameVariant) -> Unit,
         onSmartLobby: (Boolean) -> Unit,
         onGestureDebug: (Boolean) -> Unit,
         onManageAccounts: () -> Unit,
@@ -24,6 +28,36 @@ internal object FloatingQuickSettings {
         }
         body.addView(Ui.text(context, "Cài đặt nhanh", 16f, Ui.ink, true))
         body.addView(Ui.text(context, accountStatus, 12f, Ui.muted))
+        // Which Liên Quân the next run drives; fixed while a run is going or paused, like the way into the game.
+        body.addView(Ui.text(context, "Bản game", 13f, Ui.ink, true))
+        val builds = RadioGroup(context).apply { orientation = RadioGroup.VERTICAL }
+        GameVariant.values().forEach { v ->
+            builds.addView(
+                RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = v.label
+                    textSize = 13f
+                    minHeight = Ui.dp(context, 48)
+                    isChecked = v == variant
+                    isEnabled = entryEditable
+                    contentDescription = "Bản game: ${v.label}"
+                    setOnCheckedChangeListener { _, checked -> if (checked && v != variant) onVariant(v) }
+                }
+            )
+        }
+        body.addView(builds)
+        body.addView(
+            Ui.text(
+                context,
+                if (variant == GameVariant.TEST) {
+                    "Máy chủ thử nghiệm là app riêng với tài khoản riêng: thêm tài khoản thử nghiệm trong Tài khoản. Sự kiện mã mời chỉ chạy trên bản chính thức."
+                } else {
+                    "Máy chủ thử nghiệm cần cài app Liên Quân thử nghiệm và tài khoản của nó."
+                },
+                12f,
+                Ui.muted
+            )
+        )
         body.addView(
             CheckBox(context).apply {
                 text = "Nhận diện sảnh đang mở"

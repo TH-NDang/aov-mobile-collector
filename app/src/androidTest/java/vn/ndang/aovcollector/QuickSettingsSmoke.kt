@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.RadioButton
 import java.util.concurrent.atomic.AtomicReference
 
 /** Real overlay and SystemUI input, gated by the positively identified offline game fixture. */
@@ -57,6 +58,8 @@ internal object QuickSettingsSmoke {
         fun button(label: String) = nodes().filterIsInstance<Button>().single { it.text.toString() == label }
 
         fun checkbox(label: String) = nodes().filterIsInstance<CheckBox>().single { it.text.toString() == label }
+
+        fun build(variant: GameVariant) = nodes().filterIsInstance<RadioButton>().single { it.text.toString() == variant.label }
 
         fun clickDescription(description: String) {
             val view = nodes().single { it.contentDescription?.toString() == description }
@@ -158,6 +161,7 @@ internal object QuickSettingsSmoke {
             val previousDebug = ui.getBoolean(GestureDebugOverlay.PREFERENCE, false)
             main(test) {
                 check(checkbox(smart).isEnabled && button("Tài khoản").isEnabled)
+                check(GameVariant.values().all { build(it).isEnabled && build(it).isChecked == (it == GameVariant.chosen(ui)) })
                 checkbox(smart).performClick()
                 checkbox(debug).performClick()
             }
@@ -185,18 +189,26 @@ internal object QuickSettingsSmoke {
             }
             // Detached callbacks must recheck current eligibility rather than trusting an old enabled widget.
             val staleSmart = checkbox(smart)
+            val chosenBuild = GameVariant.chosen(ui)
+            val staleBuild = build(GameVariant.values().first { it != chosenBuild })
             main(test) { field("busy").setBoolean(service, true) }
             rebuild()
             main(test) {
                 check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled)
+                check(GameVariant.values().none { build(it).isEnabled }) { "Game build changeable during an action" }
                 staleSmart.isChecked = !smartValue
                 check(ui.getBoolean("smartGameEntry", true) == smartValue) { "Stale toggle reinterpreted an active run" }
+                staleBuild.isChecked = true
+                check(GameVariant.chosen(ui) == chosenBuild) { "Stale game build choice reinterpreted an active run" }
                 field("busy").setBoolean(service, false)
             }
             collector.edit().putString("hash", fixture.hash).putString("run", "quick-settings-synthetic")
                 .putInt("step", 0).putBoolean("stopped", false).commit()
             rebuild()
-            main(test) { check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled) }
+            main(test) {
+                check(!checkbox(smart).isEnabled && !button("Tài khoản").isEnabled)
+                check(GameVariant.values().none { build(it).isEnabled }) { "Game build changeable with a paused run" }
+            }
             collector.edit().clear().commit()
             for (blocked in listOf("teaching", "libraryBusy")) {
                 main(test) { field(blocked).setBoolean(service, true) }

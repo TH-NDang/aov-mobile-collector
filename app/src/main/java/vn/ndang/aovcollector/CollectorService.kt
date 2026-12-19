@@ -47,6 +47,11 @@ class CollectorService : AccessibilityService() {
         /** How long a touch waits for a passing window of the phone's own to leave, looked at every step. */
         const val WINDOW_WAIT_MS = 30_000L
         const val WINDOW_WAIT_STEP_MS = 1_000L
+
+        /**
+         * The official game's package, which macros and the test fixtures name. A run drives [game]: this one, or the
+         * test server when it is chosen in Cài đặt nhanh ([GameVariant]).
+         */
         const val GAME = "com.garena.game.kgvn"
 
         /** The account chosen for the last run, offered first next time: a saved account's id or [Accounts.CURRENT]. */
@@ -133,7 +138,7 @@ class CollectorService : AccessibilityService() {
         val full = WindowArea(b.left, b.top, b.right, b.bottom)
         val verified = runCatching {
             foregroundWindows().any {
-                it.application && it.packageName == GAME && it.focused && it.active && it.bounds == full
+                it.application && it.packageName == game && it.focused && it.active && it.bounds == full
             }
         }.getOrDefault(false)
         return if (verified) maximum else current
@@ -824,7 +829,7 @@ class CollectorService : AccessibilityService() {
         val check = WindowForegroundSafety.inspectGameWindow(
             reported,
             packageName,
-            GAME,
+            game,
             usable,
             WindowArea(b.left, b.top, b.right, b.bottom),
             strokes
@@ -835,7 +840,7 @@ class CollectorService : AccessibilityService() {
         calibrationSafetyDiagnostic = "reason=$reason; display=$b; maximumDisplay=$maximum; " +
             "insets=(${i.left},${i.top},${i.right},${i.bottom}); usable=$usable; strokeCount=${strokes.size}; " +
             "strokes=${strokes.take(8)}; " +
-            CalibrationDiagnostics.windows(reported, packageName, GAME)
+            CalibrationDiagnostics.windows(reported, packageName, game)
         check.target != null
     } catch (error: Exception) {
         calibrationSafetyReason = "window-query-exception=${error.javaClass.simpleName}"
@@ -843,7 +848,14 @@ class CollectorService : AccessibilityService() {
         false
     }
 
-    private fun appName(p: String) = if (p == packageName) "AOV Collector" else p
+    private fun appName(p: String) = when (p) {
+        packageName -> "AOV Collector"
+        GameVariant.OFFICIAL.packageName -> "Liên Quân chính thức"
+        GameVariant.TEST.packageName -> "Liên Quân máy chủ thử nghiệm"
+        else -> p
+    }
+
+    private fun gameName() = if (variant == GameVariant.TEST) "Liên Quân máy chủ thử nghiệm" else "Liên Quân"
 
     /** Appends to the run's events.txt, so pauses and failures can be explained after the run. */
     private fun note(text: String) {
@@ -954,7 +966,7 @@ class CollectorService : AccessibilityService() {
         if (running &&
             !entering &&
             p != null &&
-            p != GAME &&
+            p != game &&
             (teaching || p != packageName)
         ) {
             pause("Đã rời game (đang mở ${appName(p)}) — tạm dừng")
@@ -997,10 +1009,10 @@ class CollectorService : AccessibilityService() {
         if (running && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val p = event.packageName?.toString()
             // Notifications, keyboards and game boosters report window changes too; only pause if another app stays in front.
-            if (p != null && p != GAME && (teaching || p != packageName)) {
+            if (p != null && p != game && (teaching || p != packageName)) {
                 if (teaching && !teachingEntry) {
                     val front = foreground()
-                    if (front != null && front != GAME) {
+                    if (front != null && front != game) {
                         endTeaching("Đã rời game; thao tác đang chỉnh đã hủy. Mở lại Chỉnh từng bước khi trở về game.")
                         return
                     }
@@ -1061,6 +1073,10 @@ class CollectorService : AccessibilityService() {
     private var macroPicker: View? = null
     private var pickerY: Int? = null
     private val uiPrefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+
+    /** The Liên Quân build runs drive, chosen between runs ([FloatingQuickSettings.entryEditable]), so a run keeps its own. */
+    private val variant: GameVariant get() = GameVariant.chosen(uiPrefs)
+    private val game: String get() = variant.packageName
 
     private fun dp(n: Int) = Ui.dp(this, n)
 
@@ -1309,6 +1325,17 @@ class CollectorService : AccessibilityService() {
                 uiPrefs.getBoolean(GestureDebugOverlay.PREFERENCE, false),
                 editable,
                 "UID luôn được kiểm tra theo tài khoản đã cấu hình; không thể tắt tại đây.",
+                variant,
+                onVariant = build@{ chosen ->
+                    if (panel !== layout || !layout.isAttachedToWindow) return@build
+                    if (FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)) {
+                        uiPrefs.edit().putString(GameVariant.PREFERENCE, chosen.name).apply()
+                        status("Bản game: ${chosen.label}")
+                    } else {
+                        status("Dừng hoặc hoàn tất lượt trước khi đổi bản game")
+                    }
+                    rebuildPanel()
+                },
                 onSmartLobby = smart@{ enabled ->
                     if (panel !== layout || !layout.isAttachedToWindow) return@smart
                     if (FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)) {
@@ -2921,12 +2948,12 @@ class CollectorService : AccessibilityService() {
             }
 
             override fun look(then: (EventInviteRunner.Look?) -> Unit) {
-                if (!alive || foreground() != GAME) {
+                if (!alive || foreground() != game) {
                     then(null)
                     return
                 }
                 grab { bitmap ->
-                    if (bitmap == null || !alive || foreground() != GAME) {
+                    if (bitmap == null || !alive || foreground() != game) {
                         bitmap?.recycle()
                         then(null)
                         return@grab
@@ -2994,7 +3021,7 @@ class CollectorService : AccessibilityService() {
                             }
                             handler.post {
                                 val detected = scene
-                                if (!alive || detected == null || foreground() != GAME) {
+                                if (!alive || detected == null || foreground() != game) {
                                     bitmap.recycle()
                                     then(null)
                                 } else {
@@ -3031,7 +3058,7 @@ class CollectorService : AccessibilityService() {
             }
 
             override fun tap(x: Double, y: Double, then: (Boolean) -> Unit) {
-                if (!alive || foreground() != GAME) return then(false)
+                if (!alive || foreground() != game) return then(false)
                 touchGame(tapAt(x, y), true, then)
             }
 
@@ -3040,7 +3067,7 @@ class CollectorService : AccessibilityService() {
              * fills the keyboard's editor and presses its OK, then [matches] must find the code back in the game.
              */
             fun typeInto(code: String, open: ((Boolean) -> Unit) -> Unit, matches: (Bitmap) -> Boolean, then: (Boolean, String?) -> Unit) {
-                if (!alive || foreground() != GAME || !EventInviteAccounts.validCode(code)) {
+                if (!alive || foreground() != game || !EventInviteAccounts.validCode(code)) {
                     return then(false, "Chưa xác minh được màn hình game trước khi mở bàn phím nhập mã")
                 }
 
@@ -3050,7 +3077,7 @@ class CollectorService : AccessibilityService() {
                 val input = EventInviteImeInput(
                     service = this@CollectorService,
                     handler = handler,
-                    gamePackage = GAME,
+                    gamePackage = game,
                     code = code,
                     active = { alive },
                     open = open,
@@ -3098,7 +3125,7 @@ class CollectorService : AccessibilityService() {
                         }
                     },
                     verifyGameCode = { cb ->
-                        if (!alive || foreground() != GAME) {
+                        if (!alive || foreground() != game) {
                             cb(false)
                         } else {
                             grab { bitmap ->
@@ -3117,7 +3144,7 @@ class CollectorService : AccessibilityService() {
                                         } finally {
                                             bitmap.recycle()
                                         }
-                                        handler.post { cb(alive && matched && foreground() == GAME) }
+                                        handler.post { cb(alive && matched && foreground() == game) }
                                     }
                                 } catch (_: Exception) {
                                     bitmap.recycle()
@@ -4457,8 +4484,8 @@ class CollectorService : AccessibilityService() {
 
     private fun ready(m: Macro): Boolean {
         val p = foreground()
-        if (p != null && p != m.target) {
-            pause("Hãy mở Liên Quân trước (đang mở ${appName(p)})")
+        if (p != null && p != game) {
+            pause("Hãy mở ${gameName()} trước (đang mở ${appName(p)})")
             return false
         }
         val landscape = screen().let { it.width() > it.height() }
@@ -4495,6 +4522,10 @@ class CollectorService : AccessibilityService() {
         upgradeBuiltIn()
         try {
             val m = readMacro()
+            if (!GameVariant.allows(variant, m.json.optString("collectionMode"))) {
+                status("Sự kiện mã mời chỉ chạy trên Liên Quân chính thức. Đổi Bản game trong Cài đặt nhanh.")
+                return
+            }
             val same = prefs.getString("hash", "") == m.hash
             val at = if (same) prefs.getInt("step", 0) else 0
             val existing = same && !prefs.getString("run", "").isNullOrBlank()
@@ -4590,7 +4621,7 @@ class CollectorService : AccessibilityService() {
                     CrashLog.record(this, "Không ghi được lần chạy vào run.json", e)
                 }
             }
-            note(if (index == 0) "Bắt đầu lượt" else "Tiếp tục")
+            note((if (index == 0) "Bắt đầu lượt" else "Tiếp tục") + if (variant == GameVariant.TEST) " · máy chủ thử nghiệm" else "")
             smartGameEntry = uiPrefs.getBoolean("smartGameEntry", true)
             if (m.json.optString("collectionMode") == "event-invite") {
                 // EventInviteRunner owns the entire UID-free logout/login lifecycle and
@@ -4987,7 +5018,7 @@ class CollectorService : AccessibilityService() {
                     record.put(
                         "collectionMode",
                         m.json.optString("collectionMode", "custom")
-                    ).put("heroName", m.json.optString("heroName", "")).put("skins", m.json.optBoolean("skins")).put(
+                    ).put("heroName", m.json.optString("heroName", "")).put("skins", m.json.optBoolean("skins")).put("game", game).put(
                         "state",
                         if (stopped) {
                             "stopped"
@@ -5049,7 +5080,7 @@ class CollectorService : AccessibilityService() {
         }
         val front = foreground()
         val opening = entryStep(m, index) || m.json.optString("collectionMode") == "event-invite"
-        if (!opening && front != null && front != m.target) {
+        if (!opening && front != null && front != game) {
             // A notification or game booster can hold focus for a moment; only stop when another app stays in front.
             if (away < 3) {
                 handler.postDelayed({ next(token, away + 1) }, 700)
@@ -6884,18 +6915,18 @@ class CollectorService : AccessibilityService() {
 
             override val alive get() = alive()
 
-            override val gameInFront get() = foreground() == GAME
+            override val gameInFront get() = foreground() == game
 
             override fun quit(then: (GameCloser.Result) -> Unit) {
                 if (calibrationOnly) return then(GameCloser.Result.NO_PAGE)
-                closeApp(GAME, alive = alive) { result ->
+                closeApp(game, alive = alive) { result ->
                     if (alive()) write(result.text, "SETTINGS", null, null)
                     then(result)
                 }
             }
 
             override fun launch(): Boolean {
-                val intent = packageManager.getLaunchIntentForPackage(GAME) ?: return false
+                val intent = packageManager.getLaunchIntentForPackage(game) ?: return false
                 return try {
                     startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     true
@@ -6928,13 +6959,13 @@ class CollectorService : AccessibilityService() {
                                 val wanted = words || GameScreens.wordy(pixels.kind)
                                 // Logo screens are black: nothing to read.
                                 val text = if (wanted && pixels.signature.average() > 12) nodes + GameText.words(b) else nodes
-                                val number = if (uid && capturedPackage == GAME) {
+                                val number = if (uid && capturedPackage == game) {
                                     GameText.uid(b, expected)
                                 } else {
                                     null
                                 }
                                 val refined = GameScreens.refine(pixels, text, number)
-                                if (capturedPackage != GAME && refined.kind != GameScreens.Kind.FORM) null else refined
+                                if (capturedPackage != game && refined.kind != GameScreens.Kind.FORM) null else refined
                             } catch (e: Throwable) {
                                 CrashLog.record(this@CollectorService, "Không đọc được màn hình game", e)
                                 null
@@ -7382,7 +7413,7 @@ class CollectorService : AccessibilityService() {
             val p = foreground()
             if (!anyApp &&
                 p != null &&
-                p != GAME
+                p != game
             ) {
                 if (retry) {
                     handler.postDelayed({ shoot(false) }, 1000)
