@@ -66,6 +66,23 @@ class CollectorService : AccessibilityService() {
 
         /** Screenshots saved in the background at once before the macro waits for the disk. */
         const val MAX_PENDING_SAVES = 2
+
+        /** The time a form worked out for the task it made, "<timing hash>:<seconds>", until a run of it tells better. */
+        const val FORM_ESTIMATE = "formEstimate"
+        const val PICKER_TITLE = "Chọn việc"
+        const val RUN_ACCOUNT_TITLE = "Tài khoản cho lượt"
+
+        /** The task list's names, in [TaskIcons.builtInModes] order. */
+        val TASK_NAMES = listOf(
+            "Lấy thông tin tướng",
+            "Trang phục tướng",
+            "Thống kê tướng",
+            "Chiến khu",
+            "Cờ Liên Quân",
+            "Đề cử Pro",
+            "Trang bị",
+            "Mã mời sự kiện"
+        )
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -474,7 +491,6 @@ class CollectorService : AccessibilityService() {
     }
     internal val captureProgressView: View? get() = captureProgress.view
     internal val capturePreviewView: View? get() = captureProgress.previewView
-    private var label: TextView? = null
     private var macro: Macro? = null
     private var index = 0
     private var running = false
@@ -534,6 +550,8 @@ class CollectorService : AccessibilityService() {
             activeMs = elapsed()
             segmentStart = 0
         }
+        // Counted again from the disk when the panel next asks.
+        shotCount = null
         running = on
         (if (on) quietRun.start() else quietRun.stop())?.let(::note)
     }
@@ -1059,19 +1077,20 @@ class CollectorService : AccessibilityService() {
     }
 
     private var compact = false
-    private var quickSettingsOpen = false
     private var panelParams: WindowManager.LayoutParams? = null
-    private var taskLabel: TextView? = null
-    private var taskDetail: TextView? = null
-    private var primary: Button? = null
-    private var stopView: Button? = null
-    private var choose: Button? = null
-    private var progress: ProgressBar? = null
-    private var bubble: TextView? = null
+    private var panelUi: FloatingPanel? = null
+    private var bubble: RingBubble? = null
     private var lastStatus = "Sẵn sàng"
     private var activeDialog: AlertDialog? = null
-    private var macroPicker: View? = null
-    private var pickerY: Int? = null
+    private var sideSheet: SideSheet? = null
+
+    /** The last photo of the run, for the panel while it goes: what it shows and a small copy of it. */
+    private class Shot(val run: String, val title: String, val step: String, val thumb: Bitmap?)
+
+    private var lastShot: Shot? = null
+
+    /** Photos of a run so far, by run: counted on disk once, then one more for each photo saved. */
+    private var shotCount: Pair<String, Int>? = null
     private val uiPrefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
 
     /** The Liên Quân build runs drive, chosen between runs ([FloatingQuickSettings.entryEditable]), so a run keeps its own. */
@@ -1096,12 +1115,6 @@ class CollectorService : AccessibilityService() {
     }
 
     fun showPanel() {
-        quickSettingsOpen = false
-        if (panel != null) {
-            compact = false
-            rebuildPanel()
-            return
-        }
         compact = false
         rebuildPanel()
     }
@@ -1111,10 +1124,7 @@ class CollectorService : AccessibilityService() {
         if (teaching && !teachingEntry) endTeaching("Màn hình đã thay đổi; mở lại Chỉnh từng bước để dùng đúng cấu hình màn hình")
         calibrationEditor?.close()
         clearGestureDebug()
-        if (panel != null) {
-            dismissMacroPicker()
-            rebuildPanel()
-        }
+        if (panel != null) rebuildPanel()
         captureProgress.rotate()
     }
 
@@ -1139,6 +1149,7 @@ class CollectorService : AccessibilityService() {
         val hidden = shielded || calibrationEditor != null
         if (hidden) panelTrash.hide()
         captureProgress.shield(hidden)
+        sideSheet?.shield(hidden)
         val params = panelParams
         if (params !=
             null
@@ -1172,58 +1183,33 @@ class CollectorService : AccessibilityService() {
         }
     }
 
-    /** Every panel action always shows its vector icon AND readable label. */
-    private fun panelButtonIcon(button: Button, icon: Int, caption: String, color: Int = Color.WHITE) {
-        val drawable = getDrawable(icon)?.mutate()?.apply {
-            setTint(color)
-            setBounds(0, 0, dp(18), dp(18))
-        }
-        button.setCompoundDrawables(drawable, null, null, null)
-        button.compoundDrawablePadding = dp(5)
-        button.text = caption
-        button.gravity = Gravity.CENTER
-        button.textSize = 12f
-        button.setPadding(dp(6), 0, dp(6), 0)
-        button.contentDescription = caption
-        button.tooltipText = caption
-    }
-
     private fun rebuildPanel() {
         panelTrash.hide()
         // Discard obsolete icon-only preference from previous versions.
         if (uiPrefs.contains("panelShowLabels")) uiPrefs.edit().remove("panelShowLabels").apply()
-        dismissMacroPicker()
         panel?.let { detach(it) }
         panel = null
-        label = null
-        primary = null
-        stopView = null
-        choose = null
-        taskLabel = null
-        taskDetail = null
-        progress = null
+        panelUi = null
         bubble = null
+        // The folded button has no box beside it.
+        if (compact) sideSheet?.close()
         val layout = object : LinearLayout(this) {
             // A tap that still reaches the hidden panel must not press its buttons; the macro retries it.
             override fun dispatchTouchEvent(e: MotionEvent): Boolean {
                 if (!shielded && calibrationEditor == null) return super.dispatchTouchEvent(e)
-                if (e.actionMasked ==
-                    MotionEvent.ACTION_DOWN
-                ) {
-                    swallowed = true
-                }
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) swallowed = true
                 return true
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            val collapsed = compact && !quickSettingsOpen
-            val padding = if (collapsed) dp(PanelOverlayGeometry.COMPACT_PADDING_DP) else dp(12)
-            val vertical = if (collapsed) padding else dp(10)
-            setPadding(padding, vertical, padding, vertical)
+            if (compact) {
+                val padding = dp(PanelOverlayGeometry.COMPACT_PADDING_DP)
+                setPadding(padding, padding, padding, padding)
+            }
             background = Ui.shape(
-                Color.argb(232, 20, 24, 42),
-                dp(if (collapsed) PanelOverlayGeometry.COMPACT_SIZE_DP / 2 else 20),
-                Color.argb(70, 230, 230, 255)
+                Color.argb(237, 15, 16, 19),
+                dp(if (compact) PanelOverlayGeometry.COMPACT_SIZE_DP / 2 else 16),
+                Color.argb(26, 255, 255, 255)
             )
         }
         val params = panelParams ?: WindowManager.LayoutParams().apply {
@@ -1234,7 +1220,7 @@ class CollectorService : AccessibilityService() {
             x = dp(8)
             y = dp(60)
         }
-        // Both toolbar and quick settings leave Android Home/Recents and outside touches available.
+        // The panel leaves Android Home/Recents, the keyboard and outside touches to the game and the box beside it.
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         val metrics = wm.currentWindowMetrics
@@ -1248,7 +1234,7 @@ class CollectorService : AccessibilityService() {
             dp(PanelOverlayGeometry.HANDLE_SIZE_DP),
             dp(PanelOverlayGeometry.COMPACT_PADDING_DP)
         )
-        params.width = minOf(if (compact && !quickSettingsOpen) compactSize else dp(278), availableWidth)
+        params.width = minOf(if (compact) compactSize else dp(PanelOverlayGeometry.PANEL_WIDTH_DP), availableWidth)
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         params.x = params.x.coerceIn(0, maxOf(0, availableWidth - params.width))
         params.y =
@@ -1289,6 +1275,8 @@ class CollectorService : AccessibilityService() {
                         params.x = (sx + (e.rawX - x).toInt()).coerceIn(0, maxOf(0, availableWidth - params.width))
                         params.y = (sy + (e.rawY - y).toInt()).coerceIn(0, maxOf(0, availableHeight - layout.height))
                         if (layout.isAttachedToWindow) wm.updateViewLayout(layout, params)
+                        // The box keeps beside the panel, on whichever side has room.
+                        sideSheet?.place()
                         true
                     }
                     MotionEvent.ACTION_UP -> {
@@ -1311,211 +1299,51 @@ class CollectorService : AccessibilityService() {
             }
         }
 
-        if (quickSettingsOpen) {
-            val title = Ui.text(this, "CÀI ĐẶT · KÉO ĐỂ DI CHUYỂN", 10f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                contentDescription = "Kéo để di chuyển cài đặt nhanh"
-            }
-            layout.addView(title, LinearLayout.LayoutParams(-1, dp(36)))
-            drag(title)
-            val editable = FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)
-            val settings = FloatingQuickSettings.create(
-                themed(),
-                uiPrefs.getBoolean("smartGameEntry", true),
-                uiPrefs.getBoolean(GestureDebugOverlay.PREFERENCE, false),
-                editable,
-                "UID luôn được kiểm tra theo tài khoản đã cấu hình; không thể tắt tại đây.",
-                variant,
-                onVariant = build@{ chosen ->
-                    if (panel !== layout || !layout.isAttachedToWindow) return@build
-                    if (FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)) {
-                        uiPrefs.edit().putString(GameVariant.PREFERENCE, chosen.name).apply()
-                        status("Bản game: ${chosen.label}")
-                    } else {
-                        status("Dừng hoặc hoàn tất lượt trước khi đổi bản game")
-                    }
-                    rebuildPanel()
-                },
-                onSmartLobby = smart@{ enabled ->
-                    if (panel !== layout || !layout.isAttachedToWindow) return@smart
-                    if (FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)) {
-                        uiPrefs.edit().putBoolean("smartGameEntry", enabled).apply()
-                    } else {
-                        status("Dừng hoặc hoàn tất lượt trước khi đổi cách vào game")
-                        rebuildPanel()
-                    }
-                },
-                onGestureDebug = debug@{ enabled ->
-                    if (panel !== layout || !layout.isAttachedToWindow) return@debug
-                    uiPrefs.edit().putBoolean(GestureDebugOverlay.PREFERENCE, enabled).apply()
-                    updateGestureDebug()
-                },
-                onManageAccounts = accounts@{
-                    if (panel !== layout || !layout.isAttachedToWindow) return@accounts
-                    if (FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)) {
-                        pause("Tạm dừng để quản lý tài khoản")
-                        quickSettingsOpen = false
-                        manageAccounts()
-                    } else {
-                        status("Dừng hoặc hoàn tất lượt trước khi quản lý tài khoản")
-                        rebuildPanel()
-                    }
-                },
-                onClose = close@{
-                    if (panel !== layout || !layout.isAttachedToWindow) return@close
-                    quickSettingsOpen = false
-                    rebuildPanel()
-                }
-            )
-            // A scrollable card inside this existing window, not a full-display dialog/scrim.
-            val settingsHeight = minOf(dp(330), maxOf(1, availableHeight - dp(76)))
-            layout.addView(settings, LinearLayout.LayoutParams(-1, settingsHeight))
-            params.y = params.y.coerceIn(0, maxOf(0, availableHeight - settingsHeight - dp(56)))
-        } else if (compact) {
-            val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            bubble =
-                Ui.text(this, "AOV", 12f, Color.WHITE, true).apply {
-                    gravity = Gravity.CENTER
-                    minHeight = dp(PanelOverlayGeometry.HANDLE_SIZE_DP)
-                    maxLines = 2
-                    includeFontPadding = false
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    contentDescription =
-                        "Mở bảng điều khiển thu thập"
-                }
-            toolbar.addView(bubble, LinearLayout.LayoutParams(0, dp(PanelOverlayGeometry.HANDLE_SIZE_DP), 1f))
-            layout.addView(toolbar)
-            drag(bubble!!) {
+        if (compact) {
+            val ring = RingBubble(this)
+            bubble = ring
+            layout.addView(ring, LinearLayout.LayoutParams(-1, dp(PanelOverlayGeometry.HANDLE_SIZE_DP)))
+            drag(ring) {
                 compact = false
                 rebuildPanel()
             }
         } else {
-            val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            val title = Ui.text(this, "AOV", 10f, Color.rgb(220, 224, 237), true).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                contentDescription = "Kéo để di chuyển bảng nổi"
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
-            drag(title)
+            val ui = FloatingPanel.create(
+                this,
+                object : FloatingPanel.Actions {
+                    private fun live(action: () -> Unit) {
+                        if (panel === layout && layout.isAttachedToWindow) action()
+                    }
 
-            fun headerAction(icon: Int, description: String, action: () -> Unit) {
-                val button = PanelHeaderActions.button(this, icon, description) {
-                    if (panel === layout && layout.isAttachedToWindow) action()
+                    override fun choose() = live { showTaskPicker() }
+
+                    override fun photos() = live {
+                        sideSheet?.close()
+                        captureProgress.toggle()
+                    }
+
+                    override fun settings() = live { toggleSettings() }
+
+                    override fun collapse() = live {
+                        compact = true
+                        rebuildPanel()
+                    }
+
+                    override fun primary() = live { primaryAction() }
+
+                    override fun stop() = live { this@CollectorService.stop() }
+
+                    override fun capture() = live { manualCapture() }
+
+                    override fun viewPhotos() = live {
+                        sideSheet?.close()
+                        if (captureProgress.view == null) captureProgress.toggle()
+                    }
                 }
-                header.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(2) })
-            }
-            headerAction(R.drawable.ic_panel_settings, "Mở cài đặt nhanh") {
-                quickSettingsOpen = true
-                rebuildPanel()
-            }
-            headerAction(R.drawable.ic_panel_edit, "Chỉnh từng bước") { showCalibration() }
-            headerAction(R.drawable.ic_panel_history, "Mở hoặc đóng tiến trình ảnh") { captureProgress.toggle() }
-            headerAction(R.drawable.ic_panel_collapse, "Thu gọn bảng nổi") {
-                compact = true
-                rebuildPanel()
-            }
-            layout.addView(header)
-
-            // Small macro selector ABOVE the status/actions. Its text always displays the current macro,
-            // including an imported JSON macro's own name.
-            val macroRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            macroRow.addView(
-                Ui.text(this, "MACRO", 10f, Color.rgb(166, 169, 202), true).apply {
-                    includeFontPadding = false
-                    setPadding(0, 0, dp(4), 0)
-                },
-                LinearLayout.LayoutParams(dp(49), dp(32))
             )
-            choose = Ui.button(this, "Chọn macro") { showTaskPicker() }.apply {
-                textSize = 12f
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                setTextColor(Color.WHITE)
-                background = Ui.shape(Color.argb(165, 63, 53, 104), dp(10), Color.argb(90, 208, 196, 255))
-                setPadding(dp(10), 0, dp(6), 0)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                contentDescription = "Chọn macro, có tìm kiếm"
-                getDrawable(R.drawable.ic_panel_chevron)?.mutate()?.apply {
-                    setTint(Color.WHITE)
-                    setBounds(0, 0, dp(14), dp(14))
-                }?.let { setCompoundDrawables(null, null, it, null) }
-            }
-            macroRow.addView(choose, LinearLayout.LayoutParams(0, dp(36), 1f))
-            layout.addView(macroRow, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
-
-            taskDetail = Ui.text(this, "", 11f, Color.rgb(226, 230, 240)).apply {
-                setPadding(0, dp(3), 0, 0)
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            layout.addView(taskDetail)
-            progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(159, 139, 255))
-            }
-            layout.addView(progress, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(8) })
-            label = Ui.text(this, "", 11f, Color.rgb(205, 211, 225)).apply {
-                setPadding(0, dp(3), 0, dp(4))
-                includeFontPadding = false
-                maxLines = 3
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            layout.addView(label)
-
-            val actions = LinearLayout(this)
-            primary = Ui.button(this, "Chạy", true) {
-                when {
-                    teaching -> status("Đang chỉnh theo macro; dùng Chạy bước / Tiếp hoặc Dừng")
-                    running -> pause("Đã tạm dừng")
-                    busy || manualBusy -> status("Đang hoàn tất thao tác hiện tại…")
-                    ended() -> stoppedEarly()?.let(::askReopen) ?: run {
-                        reset()
-                        status("Lượt mới sẵn sàng. " + (selected()?.let { MacroStore.instruction(it) } ?: ""))
-                    }
-                    else -> start()
-                }
-            }.apply { background = Ui.shape(Color.rgb(96, 75, 209), dp(11)) }
-            actions.addView(primary, LinearLayout.LayoutParams(0, dp(42), 1f))
-            val stopButton = Ui.button(this, "Dừng", dangerous = true) { stop() }.also { stopView = it }.apply {
-                setTextColor(Color.rgb(255, 213, 220))
-                background = Ui.shape(Color.argb(190, 112, 43, 64), dp(11))
-            }
-            actions.addView(stopButton, LinearLayout.LayoutParams(dp(86), dp(42)).apply { leftMargin = dp(7) })
-            layout.addView(actions)
-
-            val footer = LinearLayout(this)
-
-            fun foot(caption: String, icon: Int, action: () -> Unit) {
-                val b = Ui.button(this, caption, action = action).apply {
-                    setTextColor(Color.WHITE)
-                    background = Ui.shape(Color.argb(155, 53, 60, 84), dp(10))
-                    panelButtonIcon(this, icon, caption)
-                }
-                footer.addView(
-                    b,
-                    LinearLayout.LayoutParams(0, dp(39), 1f).apply {
-                        topMargin = dp(7)
-                        if (footer.childCount > 0) leftMargin = dp(6)
-                    }
-                )
-            }
-            foot("Chụp", R.drawable.ic_panel_camera) { manualCapture() }
-            foot("Về app", R.drawable.ic_panel_home) {
-                pause("Đã tạm dừng")
-                hidePanel()
-                startActivity(
-                    android.content.Intent(this, MainActivity::class.java)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                )
-            }
-            foot("Đóng", R.drawable.ic_panel_close) {
-                pause("Đã tạm dừng")
-                hidePanel()
-            }
-            layout.addView(footer)
+            panelUi = ui
+            layout.addView(ui.view)
+            drag(ui.grip)
         }
         if (shielded || calibrationEditor != null) layout.visibility = View.INVISIBLE
         try {
@@ -1541,6 +1369,24 @@ class CollectorService : AccessibilityService() {
             }
         }
         refreshPanel()
+        sideSheet?.place()
+    }
+
+    /** The panel's main button: Chạy, Tạm dừng, Tiếp tục, or a new run once one ended. */
+    private fun primaryAction() {
+        when {
+            teaching -> status("Đang chỉnh theo macro; dùng Chạy bước / Tiếp hoặc Dừng")
+            running -> pause("Đã tạm dừng")
+            busy || manualBusy -> status("Đang hoàn tất thao tác hiện tại…")
+            ended() -> stoppedEarly()?.let(::askReopen) ?: run {
+                reset()
+                status("Lượt mới sẵn sàng")
+            }
+            else -> {
+                sideSheet?.close()
+                start()
+            }
+        }
     }
 
     private fun ended(): Boolean {
@@ -1560,59 +1406,198 @@ class CollectorService : AccessibilityService() {
         prefs.getInt("step", 0) < m.steps.length()
 
     private fun refreshPanel() {
-        val m = selected()
-        val step = if (m != null && prefs.getString("hash", "") == m.hash) prefs.getInt("step", 0) else 0
-        taskLabel?.text = m?.let { MacroStore.title(it) } ?: "Chọn tác vụ"
-        taskDetail?.text = m?.let { MacroStore.description(it) } ?: "Thông tin tướng, thống kê tướng hoặc Chiến khu"
-        choose?.text = if (macroPicker != null) "Đóng danh sách ▲" else m?.let { MacroStore.title(it) } ?: "Chọn macro"
-        choose?.tooltipText = m?.let { MacroStore.title(it) } ?: "Chọn macro"
-        choose?.isEnabled = !isWorking
-        choose?.alpha = if (isWorking) .45f else 1f
-        // Chess discovers heroes while scrolling; macro step count is not collection progress.
-        val unknownChessTotal = m != null &&
-            m.json.optString("collectionMode") in setOf("chess", "pro-builds", "items") &&
-            step < m.steps.length()
-        progress?.isIndeterminate = unknownChessTotal && running
-        progress?.visibility = if (unknownChessTotal && !running) View.GONE else View.VISIBLE
-        progress?.progress = if (unknownChessTotal) {
-            0
-        } else if (m?.json?.optString("collectionMode") == "event-invite") {
-            val total = m.json.optInt("accountCount", 1).coerceAtLeast(1)
-            (eventInviteProgress()?.optInt("next", 0) ?: 0) * 100 / total
-        } else if (m != null) {
-            step * 100 / maxOf(1, m.steps.length())
-        } else {
-            0
+        val ui = panelUi
+        val ring = bubble
+        if (ui == null && ring == null) return
+        val s = panelState(selected())
+        ui?.bind(s)
+        if (ring != null) {
+            val going = s.phase == PanelState.Phase.RUNNING || s.phase == PanelState.Phase.BUSY
+            ring.progress = if (going) s.percent ?: -1 else null
+            ring.text = if (going && s.percent != null) "${s.percent}%" else "AOV"
+            ring.stateDescription = if (running) "Đang chạy" else "Bảng thu gọn"
         }
-        label?.text = listOf(lastStatus, timingSummary()).filter { it.isNotBlank() }.joinToString("\n")
-        val caption = when {
-            running -> "Tạm dừng"
-            busy || manualBusy -> "Đang xử lý…"
-            ended() -> "Tạo lượt mới"
-            step > 0 || unfinished(m) -> "Tiếp tục"
-            else -> "Chạy"
+    }
+
+    /** What the panel shows now: the run's phase and its few facts ([PanelState]). */
+    private fun panelState(m: Macro?): PanelState {
+        val canChoose = !isWorking && !libraryBusy
+        if (m == null) return PanelState(PanelState.Phase.READY, canChoose = canChoose)
+        val mode = if (m.json.optBoolean("skins")) "skins" else m.json.optString("collectionMode")
+        val matching = prefs.getString("hash", "") == m.hash
+        val step = if (matching) prefs.getInt("step", 0) else 0
+        val complete = matching && step >= m.steps.length()
+        val phase = when {
+            running -> PanelState.Phase.RUNNING
+            busy || manualBusy || teaching || teachingEntry -> PanelState.Phase.BUSY
+            ended() -> if (complete) PanelState.Phase.DONE else PanelState.Phase.STOPPED
+            step > 0 || unfinished(m) -> PanelState.Phase.PAUSED
+            else -> PanelState.Phase.READY
         }
-        val glyph = when {
-            running -> R.drawable.ic_panel_pause
-            busy || manualBusy -> R.drawable.ic_panel_check
-            ended() -> R.drawable.ic_panel_reset
-            else -> R.drawable.ic_panel_play
+        val base = PanelState(
+            phase,
+            mode,
+            MacroStore.title(m),
+            MacroStore.brief(m),
+            canStart = !teaching && (running || (!busy && !manualBusy)),
+            canStop = canStop(),
+            canChoose = canChoose
+        )
+        if (phase == PanelState.Phase.READY) {
+            // Earlier runs of the same task that went through, else what the form worked out when it was chosen.
+            val kept = RunTimes.get(uiPrefs, RunTimes.task(m.timingHash))
+            val guessed = uiPrefs.getString(FORM_ESTIMATE, null)
+                ?.takeIf { it.substringBefore(':') == m.timingHash }
+                ?.substringAfter(':')?.toDoubleOrNull()
+            return base.copy(estimate = (kept ?: guessed)?.let { "Khoảng " + Format.duration(it.toLong()) })
         }
-        primary?.let { panelButtonIcon(it, glyph, caption) }
-        primary?.isEnabled = !teaching && (running || (!busy && !manualBusy && m != null))
-        stopView?.let { panelButtonIcon(it, R.drawable.ic_panel_stop, "Dừng", Color.rgb(255, 213, 220)) }
-        // Dừng ends a run: nothing to end before one starts or after it ended.
-        val stoppable = canStop()
-        stopView?.isEnabled = stoppable
-        stopView?.alpha = if (stoppable) 1f else .4f
-        bubble?.stateDescription = if (running) "Đang chạy" else "Bảng thu gọn"
-        bubble?.text = if (running && unknownChessTotal) {
-            "AOV\n●"
-        } else if (running) {
-            "AOV\n${progress?.progress ?: if (m != null) step * 100 / maxOf(1,m.steps.length()) else 0}%"
-        } else {
-            "AOV"
+        val at = if (macro?.hash == m.hash && runId.isNotEmpty()) index else step
+        val (count, percent) = runCount(m, at, phase)
+        val shot = lastShot?.takeIf { it.run == runId && runId.isNotEmpty() }
+        return base.copy(
+            now = shot?.title?.ifEmpty { null },
+            step = shot?.step?.ifEmpty { null },
+            thumb = shot?.thumb,
+            reason = lastStatus.takeIf { phase == PanelState.Phase.PAUSED },
+            count = count,
+            percent = percent,
+            elapsed = if (runId.isNotEmpty() || matching) clock(elapsed()) else null,
+            left = if (phase == PanelState.Phase.RUNNING) left(m).removePrefix(" · còn ~").ifEmpty { null } else null,
+            photos = photoCount(m)
+        )
+    }
+
+    /** How far a run is, in its own unit ("23 / 129 tướng"), and the share done; null where the end is not known. */
+    private fun runCount(m: Macro, at: Int, phase: PanelState.Phase): Pair<String?, Int?> {
+        val mode = m.json.optString("collectionMode")
+        val ended = phase == PanelState.Phase.DONE || phase == PanelState.Phase.STOPPED
+        return when (mode) {
+            "all", "pick" -> {
+                if (ended) {
+                    // Each hero taken has a folder of its own.
+                    val heroes = File(filesDir, "captures/$runId").listFiles()?.count { it.isDirectory } ?: 0
+                    return "$heroes tướng" to null
+                }
+                val heroes = m.json.optInt("heroCount", 1)
+                val lead = if (m.json.optBoolean("openGame")) 2 else 1
+                val perHero = ((m.steps.length() - lead) / heroes).coerceAtLeast(1)
+                val known = mode == "pick" || listTotal != null || heroes < BuiltInMacros.ALL
+                val target = if (mode == "pick") heroes else minOf(heroes, listTotal ?: heroes)
+                val done = ((at - lead).coerceAtLeast(0) / perHero).coerceAtMost(target)
+                val current = minOf(target, done + 1)
+                if (known) "$current / $target tướng" to done * 100 / maxOf(1, target) else "Tướng $current" to null
+            }
+            "single" -> null to at * 100 / maxOf(1, m.steps.length())
+            "event-invite" -> {
+                val total = m.json.optInt("accountCount", 1).coerceAtLeast(1)
+                val next = eventInviteProgress()?.optInt("next", 0) ?: 0
+                "$next / $total tài khoản" to next * 100 / total
+            }
+            "ranking" -> {
+                val tables = BuiltInMacros.rankCombos(m.json).size
+                val done = rankingDone?.takeIf { it.first.startsWith("$runId/") }?.second?.size ?: if (ended) tables else 0
+                "$done / $tables bảng" to done * 100 / maxOf(1, tables)
+            }
+            "board" -> {
+                val done = boardNext?.takeIf { it.first.startsWith("$runId/") }?.second ?: 0
+                (if (done > 0) "$done tướng" else null) to null
+            }
+            else -> null to null
         }
+    }
+
+    /** Photos of the run, counted on disk once and then one more for each photo saved. */
+    private fun photoCount(m: Macro): Int? {
+        if (runId.isEmpty()) return null
+        val cached = shotCount?.takeIf { it.first == runId }
+        if (cached != null) return cached.second
+        val n = photosTaken(m)
+        shotCount = runId to n
+        return n
+    }
+
+    /** The settings in the box beside the panel; the gear closes them again. */
+    private fun toggleSettings() {
+        val box = sheet
+        if (box.isOpen && box.depth == 1 && box.page?.title == FloatingQuickSettings.TITLE) {
+            box.close()
+            return
+        }
+        captureProgress.close()
+        box.open(settingsPage())
+    }
+
+    private fun settingsPage(): SideSheet.Page {
+        fun editable() = FloatingQuickSettings.entryEditable(isWorking, canStop(), teaching, libraryBusy)
+        return FloatingQuickSettings.page(
+            this,
+            FloatingQuickSettings.Values(
+                variant,
+                uiPrefs.getBoolean("smartGameEntry", true),
+                uiPrefs.getBoolean("traceEntry", true),
+                uiPrefs.getBoolean(GestureDebugOverlay.PREFERENCE, false),
+                Accounts.list(this).size,
+                editable()
+            ),
+            object : FloatingQuickSettings.Actions {
+                override fun variant(chosen: GameVariant): Boolean {
+                    if (!editable()) {
+                        status("Dừng hoặc hoàn tất lượt trước khi đổi bản game")
+                        return false
+                    }
+                    uiPrefs.edit().putString(GameVariant.PREFERENCE, chosen.name).apply()
+                    status("Bản game: ${chosen.label}")
+                    return true
+                }
+
+                override fun smartLobby(on: Boolean): Boolean {
+                    if (!editable()) {
+                        status("Dừng hoặc hoàn tất lượt trước khi đổi cách vào game")
+                        return false
+                    }
+                    uiPrefs.edit().putBoolean("smartGameEntry", on).apply()
+                    return true
+                }
+
+                override fun traceEntry(on: Boolean) {
+                    // One switch for every task's photos of the way into the game.
+                    uiPrefs.edit().putBoolean("traceEntry", on).putBoolean("chessTraceEntry", on).apply()
+                }
+
+                override fun gestureDebug(on: Boolean) {
+                    uiPrefs.edit().putBoolean(GestureDebugOverlay.PREFERENCE, on).apply()
+                    updateGestureDebug()
+                }
+
+                override fun accounts() {
+                    if (!editable()) {
+                        status("Dừng hoặc hoàn tất lượt trước khi quản lý tài khoản")
+                        return
+                    }
+                    sideSheet?.close()
+                    manageAccounts()
+                }
+
+                override fun calibrate() {
+                    sideSheet?.close()
+                    showCalibration()
+                }
+
+                override fun openApp() {
+                    if (isWorking) pause("Đã tạm dừng")
+                    hidePanel()
+                    startActivity(
+                        Intent(this@CollectorService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    )
+                }
+
+                override fun closePanel() {
+                    if (isWorking) pause("Đã tạm dừng")
+                    hidePanel()
+                }
+            }
+        )
     }
 
     /** This service in the look chosen in "Giao diện", for the views and dialogs it shows over the game. */
@@ -1641,85 +1626,128 @@ class CollectorService : AccessibilityService() {
         )
     }
 
-    private fun accountHelp(c: android.content.Context, body: LinearLayout) {
+    /**
+     * The account for a new run, in the box beside the panel: the one the game is on now (no UID check, no logout),
+     * or a saved one (its UID is checked; a wrong one is logged out). The last choice comes first.
+     */
+    private fun chooseRunAccount() = Ui.overGame {
         val all = Accounts.list(this)
-        body.addView(
-            Ui.text(
-                c,
-                Accounts.problem(this) ?: if (all.isEmpty()) {
-                    "Chưa có tài khoản. Khi bấm Chạy, app chạy với tài khoản đang vào game; thêm tài khoản bên dưới nếu muốn app tự đổi."
-                } else {
-                    "Đã lưu ${all.size} tài khoản. Khi bấm Chạy, chọn tài khoản đang vào game (không kiểm tra) hoặc một tài khoản đã lưu (app kiểm tra UID, sai thì đăng xuất)."
-                },
-                12f,
-                Ui.muted
-            )
-        )
-        body.addView(Ui.button(c, "Quản lý tài khoản") { manageAccounts() })
-    }
-
-    private fun chooseRunAccount() {
-        val all = Accounts.list(this)
-        if (all.isEmpty()) {
-            display(
-                AlertDialog.Builder(themed()).setTitle("Chưa có tài khoản đã lưu")
-                    .setMessage(
-                        Accounts.problem(this)
-                            ?: "Chạy luôn với tài khoản game đang đăng nhập, hoặc vào Quản lý tài khoản để thêm UID và tài khoản Garena."
-                    )
-                    .setPositiveButton("Chạy với tài khoản đang vào") { _, _ ->
-                        uiPrefs.edit().putString(LAST_RUN_ACCOUNT, Accounts.CURRENT).apply()
-                        handler.post { startWithAccount(Accounts.CURRENT) }
-                    }
-                    .setNegativeButton("Hủy", null)
-                    .setNeutralButton("Quản lý tài khoản") { _, _ -> manageAccounts() }.create()
-            )
-            return
-        }
-        // The account the game is on comes first: no UID check, no logout. Then the saved accounts.
         val ids = listOf(Accounts.CURRENT) + all.map { it.id }
-        val captions = listOf("Tài khoản đang vào game (không kiểm tra UID, không đăng xuất)") + all.map { it.caption }
+        val captions = listOf("Đang vào game · không kiểm tra") + all.map { it.caption }
         val last = uiPrefs.getString(LAST_RUN_ACCOUNT, null)
-        var selected = ids.indexOf(last).takeIf { it >= 0 } ?: (ids.indexOf(Accounts.selectedId(this)).takeIf { it >= 0 } ?: 0)
-        val dialog = AlertDialog.Builder(themed()).setTitle("Chọn tài khoản cho lượt chạy")
-            .setSingleChoiceItems(captions.toTypedArray(), selected) { _, which -> selected = which }
-            .setPositiveButton("Chạy", null).setNegativeButton("Hủy", null)
-            .setNeutralButton("Quản lý tài khoản") { _, _ -> manageAccounts() }.create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (ids[selected] == Accounts.CURRENT) {
-                uiPrefs.edit().putString(LAST_RUN_ACCOUNT, Accounts.CURRENT).apply()
-                dialog.dismiss()
-                handler.post { startWithAccount(Accounts.CURRENT) }
-                return@setOnClickListener
-            }
-            val account = all[selected - 1]
-            if (Accounts.load(this, account.id) == null) {
-                Toast.makeText(this, "Tài khoản này cần nhập lại thông tin. Chọn Quản lý tài khoản → Sửa.", Toast.LENGTH_LONG).show()
-            } else {
-                uiPrefs.edit().putString(LAST_RUN_ACCOUNT, account.id).apply()
-                dialog.dismiss()
-                handler.post { startWithAccount(account.id) }
-            }
+        val first = ids.indexOf(last).takeIf { it >= 0 } ?: (ids.indexOf(Accounts.selectedId(this)).takeIf { it >= 0 } ?: 0)
+        val body = Ui.stack(this)
+        val group = RadioGroup(this)
+        captions.forEachIndexed { i, caption ->
+            group.addView(
+                RadioButton(this).apply {
+                    id = View.generateViewId()
+                    text = caption
+                    textSize = 14f
+                    setTextColor(Ui.ink)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(Ui.ink)
+                    minHeight = dp(48)
+                    isChecked = i == first
+                }
+            )
         }
+        body.addView(group)
+        Accounts.problem(this)?.let { body.addView(Ui.text(this, it, 12f, Ui.muted)) }
+        body.addView(Ui.divider(this).apply { (layoutParams as LinearLayout.LayoutParams).setMargins(0, dp(8), 0, dp(4)) })
+        body.addView(
+            Ui.navRow(this, "Quản lý tài khoản", if (all.isEmpty()) null else all.size.toString(), R.drawable.ic_panel_account) {
+                sideSheet?.close()
+                manageAccounts()
+            }
+        )
+
+        fun run() {
+            val i = (0 until group.childCount).indexOfFirst { (group.getChildAt(it) as RadioButton).isChecked }.coerceAtLeast(0)
+            val id = ids[i]
+            if (id != Accounts.CURRENT && Accounts.load(this, id) == null) {
+                status("Tài khoản này cần nhập lại thông tin: Quản lý tài khoản → Sửa")
+                return
+            }
+            uiPrefs.edit().putString(LAST_RUN_ACCOUNT, id).apply()
+            sideSheet?.close()
+            handler.post { startWithAccount(id) }
+        }
+        captureProgress.close()
+        sheet.open(SideSheet.Page(RUN_ACCOUNT_TITLE, body, "Chạy", onPrimary = { run() }))
     }
 
+    /** The box beside the panel; made on first use, hidden like the panel while the macro touches the game. */
+    private val sheet: SideSheet
+        get() = sideSheet ?: SideSheet(
+            this,
+            { panelParams?.takeIf { panel != null && !compact }?.let { it.x to it.width } },
+            { swallowed = true }
+        ) { refreshPanel() }.also {
+            sideSheet = it
+            it.shield(shielded || calibrationEditor != null)
+        }
+
+    /** The foot line of a form: what the run will take; [problem] in the danger colour. */
+    private fun footLine() = Ui.text(this, "", 12f, Ui.muted).apply {
+        maxLines = 2
+        setPadding(0, 0, 0, 0)
+        setLineSpacing(dp(1).toFloat(), 1f)
+    }
+
+    private fun foot(line: TextView, text: String, problem: Boolean = false) {
+        line.text = text
+        line.setTextColor(if (problem) Ui.danger else Ui.muted)
+    }
+
+    /** "~1 giờ 5 phút · 2,1 GB", with a word when the phone has not the room. */
+    private fun cost(seconds: Double, bytes: Long): Pair<String, Boolean> {
+        val short = bytes > filesDir.usableSpace - 30L * 1024 * 1024
+        return "~${Format.duration(seconds.toLong())} · ${Format.size(bytes)}" + (if (short) " · thiếu chỗ" else "") to short
+    }
+
+    /** A row of choices that wraps ([FlowRow]) under a small heading. */
+    private fun choices(body: LinearLayout, heading: String?): FlowRow {
+        if (heading != null) body.addView(Ui.section(this, heading))
+        val row = FlowRow(this)
+        body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        return row
+    }
+
+    private fun toggleRow(body: LinearLayout, label: String, on: Boolean, change: (Boolean) -> Unit) =
+        Ui.toggle(this, label, on, change).also { body.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+
+    /** Takes the task made by a form: a new run of it is ready, the box closes. [seconds] is the form's estimate. */
+    private fun choose(raw: String, seconds: Double?): Boolean {
+        if (!selectMacro(raw)) return false
+        if (seconds != null) uiPrefs.edit().putString(FORM_ESTIMATE, Macro(raw).timingHash + ":" + seconds).apply()
+        sideSheet?.close()
+        return true
+    }
+
+    /**
+     * "Chọn việc" in the box beside the panel: each task opens its form there, ‹ comes back here. No search: the list
+     * is short. The gear and this list share the box; choosing again closes it.
+     */
     fun showTaskPicker() {
-        val c = themed()
         if (libraryBusy) {
             status("Đang lưu dữ liệu; vui lòng chờ")
             return
         }
         if (isWorking) {
-            status("Tạm dừng trước khi đổi macro")
+            status("Tạm dừng trước khi đổi việc")
             return
         }
         if (panel == null || compact) showPanel()
-        if (macroPicker != null) {
-            dismissMacroPicker()
+        val box = sheet
+        if (box.isOpen && box.depth == 1 && box.page?.title == PICKER_TITLE) {
+            box.close()
             return
         }
-        val host = panel ?: return
+        captureProgress.close()
+        box.open(pickerPage())
+    }
+
+    private fun pickerPage(): SideSheet.Page = Ui.overGame {
         val saved = MacroStore.saved(this).mapNotNull {
             try {
                 Macro(it.readText())
@@ -1727,1157 +1755,574 @@ class CollectorService : AccessibilityService() {
                 null
             }
         }
-        // Each task with a line on what it does; the search reads both.
-        val choices =
-            listOf(
-                "Lấy thông tin tướng" to "Cả danh sách, các tướng chọn (dán danh sách tên được) hoặc tướng đang mở",
-                "Trang phục tướng" to
-                    "Mỗi trang phục một ảnh, mở danh sách hiệu ứng nếu có · cả danh sách, các tướng chọn hoặc tướng đang mở",
-                "Thống kê tướng" to "Bảng xếp hạng tướng trong Cộng đồng",
-                "Chiến khu" to "Bảng xếp hạng người chơi của từng tướng",
-                "Cờ Liên Quân · Bách khoa" to "Chọn từng mục, tab, chi tiết; cuộn hết trang và lưu theo thư mục",
-                "Đề cử Pro · Combo tướng" to "Tất cả tướng · tối đa 5 combo · kết thúc giữ top 1",
-                "Trang bị" to "Từng món của mỗi tab cửa hàng · mô tả dài, Chi tiết đồ",
-                "Sự kiện · Mã mời nhiều tài khoản" to
-                    "Tài khoản Garena riêng, không UID/UUID · chọn sự kiện (Thập kỷ chung sức, Ủy Thác của Shuna…)"
-            ) +
-                saved.map { it.name to "Macro đã nhập" }
-        var visible = choices.indices.toList()
-        val body = Ui.stack(c).apply {
-            setPadding(dp(10), dp(10), dp(10), dp(6))
-            background = Ui.shape(Ui.surface, dp(14), Ui.border)
-        }
-        val search = Ui.field(c, "Tìm macro…")
-        body.addView(search, LinearLayout.LayoutParams(-1, dp(46)))
-        val list = ListView(c).apply {
-            dividerHeight = 0
-            isVerticalScrollBarEnabled = true
-        }
-        body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        val empty = Ui.text(c, "Không tìm thấy macro", 13f, Ui.muted).apply { visibility = View.GONE }
-        body.addView(empty)
-
-        fun filter(query: String) {
-            val q = HeroNames.slug(query).takeUnless { query.isBlank() } ?: ""
-            visible = choices.indices.filter { q.isEmpty() || HeroNames.slug(choices[it].first + " " + choices[it].second).contains(q) }
-            list.adapter = object : BaseAdapter() {
-                override fun getCount() = visible.size
-
-                override fun getItem(position: Int) = choices[visible[position]]
-
-                override fun getItemId(position: Int) = visible[position].toLong()
-
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                    val (title, line) = choices[visible[position]]
-                    return Ui.stack(c).apply {
-                        setPadding(dp(10), dp(8), dp(10), dp(8))
-                        addView(
-                            Ui.text(c, title, 15f, Ui.ink, true).apply {
-                                setPadding(0, 0, 0, 0)
-                                val choice = visible[position]
-                                val mode = TaskIcons.builtInModes.getOrNull(choice)
-                                    ?: saved.getOrNull(choice - TaskIcons.builtInModes.size)?.json?.optString("collectionMode").orEmpty()
-                                TaskIcons.decorate(this, mode)
-                            }
-                        )
-                        addView(
-                            Ui.text(c, line, 12f, Ui.muted).apply {
-                                setPadding(0, dp(1), 0, 0)
-                                maxLines = 2
-                            }
-                        )
+        val current = selected()?.let { if (it.json.optBoolean("skins")) "skins" else it.json.optString("collectionMode") }
+        val body = Ui.stack(this)
+        TaskIcons.builtInModes.forEachIndexed { i, mode ->
+            val on = mode == current || (mode == "all" && current in setOf("single", "pick"))
+            body.addView(
+                Ui.navRow(this, TASK_NAMES[i], if (on) "●" else null, TaskIcons.drawable(mode)) {
+                    handler.post {
+                        when (mode) {
+                            "all" -> sheet.push(heroPage())
+                            "skins" -> sheet.push(heroPage(skins = true))
+                            "ranking" -> sheet.push(rankingPage())
+                            "board" -> sheet.push(boardPage())
+                            "chess" -> sheet.push(chessPage())
+                            "pro-builds" -> sheet.push(proPage())
+                            "items" -> sheet.push(itemsPage())
+                            "event-invite" -> sheet.push(EventInviteDialog(this@CollectorService, sheet) { raw -> choose(raw, null) }.page())
+                        }
                     }
                 }
-            }
-            empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+            )
         }
-        search.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filter(s?.toString() ?: "")
-            }
-
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        list.setOnItemClickListener { _, _, position, _ ->
-            val i = visible.getOrNull(position) ?: return@setOnItemClickListener
-            dismissMacroPicker()
-            handler.post {
-                when (i) {
-                    0 -> heroForm()
-                    1 -> heroForm(skins = true)
-                    2 -> rankingForm()
-                    3 -> boardForm()
-                    4 -> chessForm()
-                    5 -> proBuildsForm()
-                    6 -> itemsForm()
-                    7 -> EventInviteDialog(this@CollectorService) { raw -> selectMacro(raw) }.show()
-                    else -> selectMacro(saved[i - TaskIcons.builtInModes.size].raw)
+        if (saved.isNotEmpty()) body.addView(Ui.section(this, "Đã nhập"))
+        saved.forEach { m ->
+            body.addView(
+                Ui.navRow(this, m.name, null, R.drawable.ic_task_macro) {
+                    handler.post { choose(m.raw, null) }
                 }
-            }
+            )
         }
-        body.addView(Ui.button(c, "Đóng danh sách") { dismissMacroPicker() }, LinearLayout.LayoutParams(-1, dp(38)))
-        filter("")
-        // Expand inside the existing accessibility window; do not create a popup token.
-        // Keep the compact toggle available, but give it a DIFFERENT caption than any row
-        // so the selected macro's name cannot intercept a tap on its list entry.
-        for (i in 2 until host.childCount) host.getChildAt(i).visibility = View.GONE
-        choose?.text = "Đóng danh sách ▲"
-        macroPicker = body
-        val height = minOf(dp(250), wm.currentWindowMetrics.bounds.height() - dp(150)).coerceAtLeast(dp(120))
-        host.addView(body, 2, LinearLayout.LayoutParams(-1, height))
-        panelParams?.let { params ->
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            pickerY = params.y
-            params.y = params.y.coerceAtMost(maxOf(0, wm.currentWindowMetrics.bounds.height() - height - dp(110)))
-            wm.updateViewLayout(host, params)
-        }
-        search.requestFocus()
-    }
-
-    private fun dismissMacroPicker() {
-        val picker = macroPicker ?: return
-        macroPicker = null
-        val host = panel ?: return
-        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(host.windowToken, 0)
-        host.removeView(picker)
-        for (i in 0 until host.childCount) host.getChildAt(i).visibility = View.VISIBLE
-        choose?.text = selected()?.let { MacroStore.title(it) } ?: "Chọn macro"
-        panelParams?.let { params ->
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
-            // Return to where the user placed the panel; the list only lifted it to fit.
-            pickerY?.let { params.y = it }
-            pickerY = null
-            if (host.isAttachedToWindow) wm.updateViewLayout(host, params)
-        }
+        SideSheet.Page(PICKER_TITLE, body)
     }
 
     /**
-     * "Lấy thông tin tướng": heroes by name, found on the All-heroes list ([HeroSearch]) among the names kept from
-     * earlier runs ([HeroIndex]) or typed; the first cards of the list; or the hero page open now. With [skins],
+     * "Lấy thông tin tướng": every hero down the All-heroes list, the heroes chosen (names pasted, or ticked among
+     * those kept from earlier runs, found on the list by [HeroSearch]), or the hero page open now. With [skins],
      * "Trang phục tướng": the same heroes, each skin photographed on the hero's "Tr.phục" tab ([SkinReader]).
      */
-    private fun heroForm(skins: Boolean = false) {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
-
+    private fun heroPage(skins: Boolean = false): SideSheet.Page = Ui.overGame {
+        val c = this
         // Choices kept apart from "Lấy thông tin tướng", which has its own.
-        fun key(name: String) = if (skins) "skins." + name else name
-        body.addView(
-            Ui.text(
-                c,
-                if (skins) {
-                    "Chụp từng trang phục ở tab Tr.phục (chế độ ô vuông nhỏ): bỏ ô đầu là dáng mặc định; trang phục có dải hiệu ứng " +
-                        "ở góc dưới trái thì mở danh sách hiệu ứng rồi chụp; trang phục chỉ có trái tim thì chụp luôn, không bấm."
-                } else {
-                    "Lấy tổng quan, thuộc tính và chiêu của tướng."
-                },
-                14f
-            )
-        )
-        // Two ways: down the All-heroes list, all of it or the heroes chosen, or the hero page open now.
-        val modes = listOf("Danh sách tướng", "Tướng đang mở")
-        val group = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
-        val radios = modes.map { text ->
-            RadioButton(c).apply {
-                this.text = text
-                textSize = 14f
-                id = View.generateViewId()
-            }.also { group.addView(it) }
-        }
-        body.addView(Ui.section(c, "Cách lấy"))
-        body.addView(group)
-        val list = Ui.stack(c).also { body.addView(it) }
-        val which = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
-        val everyHero = RadioButton(c).apply {
-            text = "Tất cả tướng, từ đầu đến cuối danh sách"
-            textSize = 14f
-            id = View.generateViewId()
-        }.also { which.addView(it) }
-        val someHeroes = RadioButton(c).apply {
-            text = "Các tướng chọn"
-            textSize = 14f
-            id = View.generateViewId()
-        }.also { which.addView(it) }
-        list.addView(which)
-        // The heroes chosen: names pasted or typed as plain text ([HeroList]), and ticks on the names kept from earlier runs.
-        val byName = Ui.stack(c).also { list.addView(it) }
-        byName.addView(
-            Ui.text(
-                c,
-                "Dán danh sách tên, ví dụ các tướng của một bản cập nhật: mỗi dòng một tướng hoặc cách nhau bởi dấu phẩy. " +
-                    "Số thứ tự, gạch đầu dòng và ghi chú sau dấu hai chấm được bỏ qua.",
-                13f,
-                Ui.muted,
-                true
-            )
-        )
-        val pasted = Ui.field(c, "Violet, Murad\nLữ Bố", uiPrefs.getString(key("pastedNames"), "").orEmpty()).apply {
-            setSingleLine(false)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            maxLines = 8
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(4)
-            }
-        }.also { byName.addView(it) }
-        val pastedLine = Ui.text(c, "", 12f, Ui.muted).also { byName.addView(it) }
-        byName.addView(Ui.text(c, "Hoặc tìm và tick tên đã lưu từ các lượt trước, gõ tên mới rồi bấm Thêm.", 13f, Ui.muted, true))
-        val query = Ui.field(c, "Gõ tên tướng, ví dụ Violet").also { byName.addView(it) }
-        val chosenLine = Ui.text(c, "", 13f, Ui.ink, true).also { byName.addView(it) }
-        val add = Ui.button(c, "Thêm") {}.also { byName.addView(it) }
-        val names = Ui.stack(c).also { byName.addView(it) }
-        val more = Ui.text(c, "", 12f, Ui.muted).also { byName.addView(it) }
-        list.addView(
-            Ui.text(
-                c,
-                "App đưa danh sách Tất cả tướng về đầu rồi đi xuống một lượt, đo từng lần cuộn và dừng khi hết danh sách. " +
-                    "Với các tướng chọn, app đọc tên trên thẻ và lấy tướng khi gặp; tướng không có trong danh sách được bỏ qua.",
-                12f,
-                Ui.muted
-            )
-        )
-        // The hero page open now.
-        val open = Ui.stack(c).also { body.addView(it) }
-        open.addView(
-            Ui.text(
-                c,
-                if (skins) {
-                    "Mở trang tướng trước (Chi tiết hoặc Tr.phục). Tên tướng (không bắt buộc)"
-                } else {
-                    "Mở trang chi tiết tướng trước. Tên tướng (không bắt buộc)"
-                },
-                13f,
-                Ui.muted,
-                true
-            )
-        )
-        val single = Ui.field(c, "Để trống để tự đọc tên").also { open.addView(it) }
-        open.addView(
-            Ui.text(c, "Tên được đọc từ ảnh. Nếu không rõ, app dùng thư mục đánh số; có thể đổi tên trong Ảnh đã lưu.", 12f, Ui.muted)
-        )
-        // Time and space for the whole run; it follows the mode, the heroes and the options.
-        val estimate = Ui.text(c, "", 13f, Ui.ink, true).also { body.addView(it) }
-
-        fun option(text: String, key: String) = CheckBox(c).apply {
-            this.text = text
-            textSize = 14f
-            isChecked = uiPrefs.getBoolean(key, false)
-        }.also { body.addView(it) }
-        val captureOptions = Ui.section(c, "Tùy chọn chụp").also { body.addView(it) }
-        val fast = option("Chạy nhanh: chờ ngắn hơn sau mỗi lần chạm (nên thử 2 tướng trước)", "fast")
-        val detailOnly = option("Chỉ chụp Chi tiết: bỏ ảnh Tóm tắt của nội tại và chiêu", "detailOnly")
-        val directSkills =
-            option("Chuyển thẳng giữa các chiêu: bấm sang chiêu kế tiếp khi bảng chiêu còn mở, chỉ đóng sau chiêu cuối", "directSkills")
-        // The skin step keeps its own pace; the skill options do not apply to it.
-        if (skins) {
-            listOf(captureOptions, fast, detailOnly, directSkills).forEach { it.visibility = View.GONE }
-            listOf(fast, detailOnly, directSkills).forEach { it.isChecked = false }
-        }
-        body.addView(Ui.section(c, "Vào game"))
-        val openGame =
-            option(
-                "Tự mở game và vào Danh sách tướng: đăng nhập Garena, bỏ qua màn quà và form đăng ký, đóng popup sự kiện, rồi bấm Tướng ở sảnh",
-                "openGame"
-            )
-        val checkAccount = option("Kiểm tra UID · chọn tài khoản khi bấm Chạy", "checkAccount")
-        // Entry and account verification are common policy, not per-task bypass switches.
-        openGame.isChecked = true
-        openGame.visibility = View.GONE
-        checkAccount.isChecked = true
-        checkAccount.visibility = View.GONE
-        accountHelp(c, body)
-        val traceEntry = CheckBox(c).apply {
-            text = "Lưu ảnh từng bước vào game để xem lại (menu ⋮ của lượt)"
-            textSize = 14f
-            isChecked =
-                uiPrefs.getBoolean("traceEntry", true)
-        }.also { body.addView(it) }
-        var known = emptyList<HeroIndex.Entry>()
-        val chosen = LinkedHashSet(uiPrefs.getString("pickNames", "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() })
-
-        fun mode() = radios.indexOfFirst { it.isChecked }.coerceAtLeast(0)
-
-        fun wholeList() = mode() == 0 && everyHero.isChecked
-
-        fun typed() = query.text.toString().trim().take(40)
-
-        fun fromText() = HeroList.parse(pasted.text.toString(), HeroIndex.names(known))
-
-        /** The heroes a run of chosen heroes would take: those pasted and those ticked, else the name typed. */
-        fun picked(): List<String> {
-            val both = (fromText() + chosen).fold(ArrayList<String>()) { kept, name ->
-                if (kept.none { HeroFinder.same(HeroNames.slug(it), HeroNames.slug(name)) }) kept += name
-                kept
-            }
-            return both.ifEmpty { listOfNotNull(typed().takeIf { it.count { c -> c.isLetter() } >= 2 }) }
-        }
-
-        // The way into the game, the account check and the trace: only for runs that start on the list.
-        fun follow() {
-            val onList = mode() == 0
-            openGame.isEnabled = onList
-            val on = onList && openGame.isChecked
-            checkAccount.isEnabled = onList
-            if (!on) checkAccount.isChecked = false
-            traceEntry.isEnabled = on
-        }
-        checkAccount.setOnCheckedChangeListener { _, on -> if (on) openGame.isChecked = true }
-        val shot = averageShot()
-        val total = uiPrefs.getInt("heroTotal", 0).takeIf { it > 0 }
-
-        fun updateEstimate() {
-            val m = mode()
-            val batch = m == 0
-            val asked = when {
-                wholeList() -> BuiltInMacros.ALL
-                m == 0 -> picked().size
-                else -> 1
-            }
-            if (asked == 0) {
-                estimate.text = "Dán, tick hoặc gõ ít nhất một tướng."
-                estimate.setTextColor(Ui.danger)
-                return
-            }
-            val heroes = if (asked >= BuiltInMacros.ALL) total ?: 130 else asked
-            val photos = heroes * (
-                if (skins) {
-                    SkinReader.TYPICAL
-                } else if (detailOnly.isChecked) {
-                    6
-                } else {
-                    10
-                }
-                )
-            val need = photos * shot
-            val free = filesDir.usableSpace
-            // Times of earlier runs that went through without a pause, else the steps' own; the way in about a minute.
-            val kept = RunTimes.get(uiPrefs, RunTimes.hero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, skins))
-            val entry = if (batch && openGame.isChecked) RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0 else 0.0
-            // Finding a hero by name reads the cards' names: a few seconds more than tapping a card.
-            val each =
-                kept ?: (
-                    BuiltInMacros.secondsPerHero(
-                        batch,
-                        fast.isChecked,
-                        detailOnly.isChecked,
-                        directSkills.isChecked,
-                        skins
-                    ) + if (m == 0 && !wholeList()) 1.5 else 0.0
-                    )
-            val who = when {
-                !batch -> ""
-                asked >= BuiltInMacros.ALL -> if (total !=
-                    null
-                ) {
-                    "Tất cả $heroes tướng · "
-                } else {
-                    "Khoảng $heroes tướng · "
-                }
-                else -> "$heroes tướng · "
-            }
-            estimate.text =
-                "Ước tính: $who$photos ảnh · khoảng ${Format.duration((heroes * each + entry).toLong())}" +
-                (if (kept != null) " (theo lượt chạy trọn trước)" else "") +
-                "\nCần khoảng ${Format.size(need)} · máy còn trống ${Format.size(free)}" +
-                (if (need > free - 30L * 1024 * 1024) "\nKhông đủ chỗ cho cả lượt: app sẽ dừng khi còn dưới 30 MB." else "")
-            estimate.setTextColor(if (need > free - 30L * 1024 * 1024) Ui.danger else Ui.ink)
-        }
-
-        fun render() {
-            val read = fromText()
-            val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
-            val fresh = if (kept.isEmpty()) emptyList() else read.filter { n -> kept.none { HeroFinder.same(it, HeroNames.slug(n)) } }
-            pastedLine.text = when {
-                read.isEmpty() -> if (pasted.text.isBlank()) "" else "Chưa đọc được tên tướng nào trong ô dán."
-                else -> "Đọc được ${read.size} tướng: ${read.joinToString(", ")}" +
-                    (if (fresh.isNotEmpty()) "\nChưa gặp ở lượt trước (xem lại chính tả): ${fresh.joinToString(", ")}" else "")
-            }
-            pastedLine.visibility = if (pastedLine.text.isEmpty()) View.GONE else View.VISIBLE
-            val q = typed()
-            val slug = HeroNames.slug(q).takeIf { q.isNotEmpty() }
-            chosenLine.text =
-                if (chosen.isEmpty()) {
-                    (
-                        if (known.isEmpty()) {
-                            "Chưa có tên tướng đã lưu: gõ tên rồi bấm Thêm."
-                        } else {
-                            "Chưa chọn tướng nào (${known.distinctBy {
-                                it.slug
-                            }.size} tên đã lưu)."
-                        }
-                        )
-                } else {
-                    "Đã chọn ${chosen.size}: ${chosen.joinToString(", ")}"
-                }
-            val all = (HeroIndex.names(known) + chosen).distinctBy { HeroNames.slug(it) }
-            val shown = all.filter { slug == null || HeroNames.slug(it).contains(slug) || HeroFinder.same(HeroNames.slug(it), slug) }
-            // A typed name that is none of the names kept can be added as it is.
-            val newName = slug != null && q.count { it.isLetter() } >= 2 && all.none { HeroNames.slug(it) == slug }
-            add.text = "Thêm tướng: $q"
-            add.visibility = if (newName) View.VISIBLE else View.GONE
-            names.removeAllViews()
-            // Ticked names first, then the others, at most 40 at once: typing narrows them.
-            val ordered = shown.sortedBy { if (it in chosen) 0 else 1 }
-            for (n in ordered.take(40)) {
-                names.addView(
-                    CheckBox(c).apply {
-                        text = n
-                        textSize = 14f
-                        isChecked = n in chosen
-                        setOnCheckedChangeListener { _, on ->
-                            if (on) chosen.add(n) else chosen.remove(n)
-                            handler.post { render() }
-                        }
-                    }
-                )
-            }
-            more.text = if (ordered.size >
-                40
-            ) {
-                "… và ${ordered.size - 40} tên khác: gõ để lọc"
-            } else {
-                ""
-            }
-            more.visibility = if (ordered.size > 40) View.VISIBLE else View.GONE
-            updateEstimate()
-        }
-        add.setOnClickListener {
-            val q = typed()
-            if (q.isNotEmpty()) {
-                chosen.add(q)
-                query.setText("")
-            }
-        }
-
-        fun show() {
-            val m = mode()
-            list.visibility = if (m == 0) View.VISIBLE else View.GONE
-            byName.visibility = if (m == 0 && someHeroes.isChecked) View.VISIBLE else View.GONE
-            open.visibility = if (m == 1) View.VISIBLE else View.GONE
-            follow()
-            updateEstimate()
-        }
-        // The way chosen last time; before the list's two ways were one, kept as the mode's number (by name, first cards, open).
-        val way = uiPrefs.getString(key("heroWay"), null) ?: when (uiPrefs.getInt(key("heroMode"), 0)) {
+        fun key(name: String) = if (skins) "skins.$name" else name
+        val body = Ui.stack(c)
+        val summary = footLine()
+        var refresh: () -> Unit = {}
+        val ways = listOf("all", "chosen", "open")
+        // The way chosen last time; before the list's two ways were one, kept as the mode's number.
+        val savedWay = uiPrefs.getString(key("heroWay"), null) ?: when (uiPrefs.getInt(key("heroMode"), 0)) {
             1 -> "all"
             2 -> "open"
             else -> "chosen"
         }
-        radios[if (way == "open") 1 else 0].isChecked = true
-        (if (way == "all") everyHero else someHeroes).isChecked = true
-        group.setOnCheckedChangeListener { _, _ -> show() }
-        which.setOnCheckedChangeListener { _, _ -> show() }
-        val watch = object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) {
-                render()
+        var way = ways.indexOf(savedWay).coerceAtLeast(0)
+        val chosenBox = Ui.stack(c)
+        val openBox = Ui.stack(c)
+        body.addView(
+            Ui.segmented(c, listOf("Tất cả", "Chọn tướng", "Đang mở"), way) {
+                way = it
+                chosenBox.visibility = if (way == 1) View.VISIBLE else View.GONE
+                openBox.visibility = if (way == 2) View.VISIBLE else View.GONE
+                refresh()
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+
+        // The heroes chosen: names pasted as plain text ([HeroList]), and ticks on the names kept from earlier runs.
+        val pasted = Ui.field(c, "Violet, Murad, Lữ Bố", uiPrefs.getString(key("pastedNames"), "").orEmpty()).apply {
+            setSingleLine(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            maxLines = 6
+            textSize = 14f
+            gravity = Gravity.TOP or Gravity.START
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+        }
+        chosenBox.addView(pasted)
+        val chips = FlowRow(c)
+        chosenBox.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val savedSlot = Ui.stack(c)
+        chosenBox.addView(savedSlot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        body.addView(chosenBox)
+        var known = emptyList<HeroIndex.Entry>()
+        val ticked = LinkedHashSet(uiPrefs.getString("pickNames", "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+
+        fun fromText() = HeroList.parse(pasted.text.toString(), HeroIndex.names(known))
+
+        fun same(a: String, b: String) = HeroFinder.same(HeroNames.slug(a), HeroNames.slug(b))
+
+        /** The heroes a run of chosen heroes would take: those pasted, then those ticked. */
+        fun picked(): List<String> = (fromText() + ticked).fold(ArrayList()) { kept, name ->
+            if (kept.none { same(it, name) }) kept += name
+            kept
+        }
+
+        // The hero page open now.
+        val single = Ui.field(c, "Tên tướng · trống thì tự đọc").apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) }
+        }
+        openBox.addView(single)
+        body.addView(openBox)
+
+        // Skill options; the skin step keeps its own pace and takes none of them.
+        val options = Ui.stack(c).apply { setPadding(0, dp(8), 0, 0) }
+        val fast = toggleRow(options, "Chạy nhanh", !skins && uiPrefs.getBoolean("fast", false)) { refresh() }
+        val detailOnly = toggleRow(options, "Chỉ ảnh Chi tiết", !skins && uiPrefs.getBoolean("detailOnly", false)) { refresh() }
+        val directSkills = toggleRow(options, "Chuyển thẳng giữa các chiêu", !skins && uiPrefs.getBoolean("directSkills", false)) { refresh() }
+        if (!skins) body.addView(options)
+
+        fun nameChip(name: String, unsure: Boolean, remove: (() -> Unit)?) = Ui.text(c, (if (unsure) "? " else "") + name + (if (remove != null) "  ×" else ""), 13f, if (unsure) Ui.muted else Ui.ink).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            includeFontPadding = false
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(15).toFloat()
+                if (unsure) {
+                    setStroke(dp(1), Ui.muted, dp(3).toFloat(), dp(3).toFloat())
+                } else {
+                    setColor(Ui.pale)
+                }
             }
-
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            contentDescription = if (unsure) "$name, chưa gặp ở lượt trước" else name
+            if (remove != null) setOnClickListener { remove() }
         }
-        query.addTextChangedListener(watch)
-        pasted.addTextChangedListener(watch)
-        listOf(fast, detailOnly, directSkills).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
-        openGame.setOnCheckedChangeListener { _, _ ->
-            follow()
-            updateEstimate()
+
+        /** The kept names to tick, and a name typed that is none of them to add as it is. */
+        fun savedPage(): SideSheet.Page = Ui.overGame {
+            val page = Ui.stack(c)
+            val search = Ui.field(c, "Gõ tên tướng")
+            page.addView(search)
+            val list = Ui.stack(c)
+            page.addView(list)
+            fun fill() = Ui.overGame {
+                list.removeAllViews()
+                val q = search.text.toString().trim().take(40)
+                val slug = HeroNames.slug(q).takeIf { q.isNotEmpty() }
+                val all = (HeroIndex.names(known) + ticked).distinctBy { HeroNames.slug(it) }
+                val shown = all.filter { slug == null || HeroNames.slug(it).contains(slug) || HeroFinder.same(HeroNames.slug(it), slug) }
+                if (slug != null && q.count { it.isLetter() } >= 2 && all.none { HeroNames.slug(it) == slug }) {
+                    list.addView(
+                        Ui.button(c, "Thêm tướng: $q") {
+                            ticked.add(q)
+                            search.setText("")
+                        }
+                    )
+                }
+                if (all.isEmpty() && slug == null) list.addView(Ui.text(c, "Chưa có tên đã lưu", 13f, Ui.muted))
+                // Ticked names first, then the others, at most 60 at once: typing narrows them.
+                for (n in shown.sortedBy { if (it in ticked) 0 else 1 }.take(60)) {
+                    list.addView(
+                        Ui.checkRow(c, n, n in ticked) { on ->
+                            if (on) ticked.add(n) else ticked.remove(n)
+                        }
+                    )
+                }
+            }
+            search.addTextChangedListener(Ui.afterText { fill() })
+            SideSheet.Page("Tên đã lưu", page, input = true, onShow = { fill() })
         }
-        show()
-        render()
+
+        fun renderNames() = Ui.overGame {
+            chips.removeAllViews()
+            val read = fromText()
+            val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
+            for (n in read) {
+                val fresh = kept.isNotEmpty() && kept.none { HeroFinder.same(it, HeroNames.slug(n)) }
+                chips.addView(nameChip(n, fresh, null))
+            }
+            for (n in ticked.filter { t -> read.none { same(it, t) } }) {
+                chips.addView(
+                    nameChip(n, false) {
+                        ticked.remove(n)
+                        refresh()
+                    }
+                )
+            }
+            chips.visibility = if (chips.childCount > 0) View.VISIBLE else View.GONE
+            savedSlot.removeAllViews()
+            val count = (HeroIndex.names(known) + ticked).distinctBy { HeroNames.slug(it) }.size
+            savedSlot.addView(Ui.navRow(c, "Tên đã lưu", count.takeIf { it > 0 }?.toString()) { sheet.push(savedPage()) })
+        }
+        val shot = averageShot()
+        val total = uiPrefs.getInt("heroTotal", 0).takeIf { it > 0 }
+
+        /** Time and room for the whole run, in the foot; null when no hero is chosen. */
+        fun estimate(): Double? {
+            val batch = way != 2
+            val asked = when (way) {
+                0 -> BuiltInMacros.ALL
+                1 -> picked().size
+                else -> 1
+            }
+            if (asked == 0) {
+                foot(summary, "Chưa chọn tướng", true)
+                return null
+            }
+            val heroes = if (asked >= BuiltInMacros.ALL) total ?: 130 else asked
+            val photos = heroes * (if (skins) SkinReader.TYPICAL else if (detailOnly.isChecked) 6 else 10)
+            // Times of earlier runs that went through without a pause, else the steps' own; the way in about a minute.
+            val kept = RunTimes.get(uiPrefs, RunTimes.hero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, skins))
+            val entry = if (batch) RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0 else 0.0
+            // Finding a hero by name reads the cards' names: a few seconds more than tapping a card.
+            val each = kept ?: (
+                BuiltInMacros.secondsPerHero(batch, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, skins) +
+                    if (way == 1) 1.5 else 0.0
+                )
+            val seconds = heroes * each + entry
+            val (line, short) = cost(seconds, photos * shot)
+            val who = if (way == 0 && total == null) "~$heroes" else "$heroes"
+            foot(summary, "$who tướng · $photos ảnh\n$line", short)
+            return seconds
+        }
+        refresh = {
+            renderNames()
+            estimate()
+        }
+        pasted.addTextChangedListener(Ui.afterText { refresh() })
+        chosenBox.visibility = if (way == 1) View.VISIBLE else View.GONE
+        openBox.visibility = if (way == 2) View.VISIBLE else View.GONE
         // The names kept, rebuilt from the saved runs the first time.
         io.execute {
             val entries = HeroIndex.loadOrRebuild(filesDir, File(filesDir, "captures"))
             handler.post {
                 known = entries
-                render()
+                refresh()
             }
         }
-        body.addView(Ui.text(c, "Chọn tác vụ sẽ tạo lượt mới. Ảnh đã chụp vẫn giữ lại.", 12f, Ui.muted))
-        val dialog = AlertDialog.Builder(c).setTitle(if (skins) "Trang phục tướng" else "Lấy thông tin tướng")
-            .setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+
+        fun pick() {
             try {
-                val m = mode()
-                val onList = m == 0
-                uiPrefs.edit().putString(
-                    key("heroWay"),
-                    if (!onList) {
-                        "open"
-                    } else if (wholeList()) {
-                        "all"
-                    } else {
-                        "chosen"
-                    }
-                ).apply()
+                uiPrefs.edit().putString(key("heroWay"), ways[way]).apply()
                 if (!skins) {
-                    uiPrefs.edit().putBoolean(
-                        "fast",
-                        fast.isChecked
-                    ).putBoolean("detailOnly", detailOnly.isChecked).putBoolean("directSkills", directSkills.isChecked).apply()
+                    uiPrefs.edit().putBoolean("fast", fast.isChecked).putBoolean("detailOnly", detailOnly.isChecked)
+                        .putBoolean("directSkills", directSkills.isChecked).apply()
                 }
-                if (onList) {
-                    uiPrefs.edit().putBoolean(
-                        "openGame",
-                        openGame.isChecked
-                    ).putBoolean("checkAccount", checkAccount.isChecked).putBoolean("traceEntry", traceEntry.isChecked).apply()
-                }
-                val entering = onList && openGame.isChecked
-                val checking = entering && checkAccount.isChecked && checkAccount.isEnabled
-                val raw = when {
-                    wholeList() -> BuiltInMacros.create(
+                // A run down the list always goes in by itself and checks the account ([GameEntryPolicy]).
+                val trace = uiPrefs.getBoolean("traceEntry", true)
+                val raw = when (way) {
+                    0 -> BuiltInMacros.create(
                         "Danh sách tướng", BuiltInMacros.ALL, true, fast.isChecked, detailOnly.isChecked,
-                        directSkills.isChecked, entering, checking, traceEntry.isChecked, skins
+                        directSkills.isChecked, true, true, trace, skins
                     )
-                    onList -> {
+                    1 -> {
                         val heroes = picked()
                         if (heroes.isEmpty()) {
-                            pasted.error = "Dán, tick hoặc gõ ít nhất một tướng"
-                            return@setOnClickListener
+                            pasted.error = "Dán hoặc chọn ít nhất một tướng"
+                            return
                         }
                         if (heroes.size > BuiltInMacros.ALL) {
                             pasted.error = "Tối đa ${BuiltInMacros.ALL} tướng một lượt"
-                            return@setOnClickListener
+                            return
                         }
-                        uiPrefs.edit().putString("pickNames", chosen.joinToString("\n"))
+                        uiPrefs.edit().putString("pickNames", ticked.joinToString("\n"))
                             .putString(key("pastedNames"), pasted.text.toString()).apply()
-                        BuiltInMacros.named(
-                            heroes,
-                            fast.isChecked,
-                            detailOnly.isChecked,
-                            directSkills.isChecked,
-                            entering,
-                            checking,
-                            traceEntry.isChecked,
-                            skins
-                        )
+                        BuiltInMacros.named(heroes, fast.isChecked, detailOnly.isChecked, directSkills.isChecked, true, true, trace, skins)
                     }
                     else -> BuiltInMacros.create(
-                        single.text.toString(),
-                        1,
-                        false,
-                        fast.isChecked,
-                        detailOnly.isChecked,
-                        directSkills.isChecked,
+                        single.text.toString(), 1, false, fast.isChecked, detailOnly.isChecked, directSkills.isChecked,
                         skins = skins
                     )
                 }
-                if (selectMacro(raw)) dialog.dismiss()
+                choose(raw, estimate())
             } catch (e: Exception) {
                 status(e.message ?: "Không tạo được tác vụ")
             }
         }
+        SideSheet.Page(
+            if (skins) TASK_NAMES[1] else TASK_NAMES[0],
+            body,
+            "Chọn",
+            summary,
+            input = true,
+            onPrimary = { pick() },
+            onShow = { refresh() }
+        )
     }
 
     /** The hero statistics: the chosen tables of "Bảng Phân Bậc Tướng", for the chosen kinds of match ([RankingReader]). */
-    private fun rankingForm() {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
-        body.addView(
-            Ui.text(
-                c,
-                "Từ sảnh, app vào Cộng đồng → mục tướng → Bảng xếp hạng đầy đủ, rồi chụp hết danh sách của các bảng và chế độ đã chọn.",
-                14f
-            )
-        )
-        val estimate = Ui.text(c, "", 13f, Ui.ink, true).also { body.addView(it) }
-
-        fun check(text: String, on: Boolean) = CheckBox(c).apply {
-            this.text = text
-            textSize = 14f
-            isChecked = on
-        }
+    private fun rankingPage(): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(this)
+        val summary = footLine()
+        var refresh: () -> Unit = {}
         // Both tables and all three kinds of match unless chosen otherwise last time.
         val saved = uiPrefs.getString("rankCombos", null)?.split(',')?.toSet()
-        body.addView(Ui.section(c, "Bảng"))
+        val tableRow = choices(body, "Bảng")
         val tables = RankScreens.Table.values().associateWith { t ->
-            check(t.label, saved == null || saved.any { it.startsWith(t.slug) }).also { body.addView(it) }
+            Ui.choice(this, t.label, saved == null || saved.any { it.startsWith(t.slug) }) { refresh() }.also { tableRow.addView(it) }
         }
-        body.addView(Ui.section(c, "Chế độ"))
+        val modeRow = choices(body, "Chế độ")
         val modes = RankScreens.Mode.values().associateWith { m ->
-            check(m.label, saved == null || saved.any { it.endsWith(m.slug) }).also { body.addView(it) }
+            val label = when (m) {
+                RankScreens.Mode.ALL -> "Đấu hạng"
+                RankScreens.Mode.FIVE -> "Đấu 5v5"
+                RankScreens.Mode.ELITE -> "Tinh Anh trở lên"
+            }
+            Ui.choice(this, label, saved == null || saved.any { it.endsWith(m.slug) }) { refresh() }.also { modeRow.addView(it) }
         }
 
         fun chosen() = RankScreens.COMBOS.filter { tables.getValue(it.table).isChecked && modes.getValue(it.mode).isChecked }
 
-        fun option(text: String, key: String, default: Boolean = false) = check(text, uiPrefs.getBoolean(key, default)).also {
-            body.addView(it)
-        }
-        body.addView(Ui.section(c, "Vào game"))
-        val openGame =
-            option(
-                "Tự vào sảnh an toàn, kiểm tra UID và chỉ xử lý popup đang hiện",
-                "rankOpenGame"
-            )
-        val checkAccount = option("Kiểm tra UID · chọn tài khoản khi bấm Chạy", "checkAccount")
-        // Entry and account verification are common policy, not per-task bypass switches.
-        openGame.isChecked = true
-        openGame.visibility = View.GONE
-        checkAccount.isChecked = true
-        checkAccount.visibility = View.GONE
-        accountHelp(c, body)
-        val traceEntry = option("Lưu ảnh từng bước vào game để xem lại (menu ⋮ của lượt)", "traceEntry", true)
-
-        fun follow() {
-            if (!openGame.isChecked) checkAccount.isChecked = false
-            traceEntry.isEnabled = openGame.isChecked
-        }
-        checkAccount.setOnCheckedChangeListener { _, on -> if (on) openGame.isChecked = true }
-
-        fun updateEstimate() {
+        fun estimate(): Double? {
             val n = chosen().size
             if (n == 0) {
-                estimate.text = "Chọn ít nhất một bảng và một chế độ."
-                estimate.setTextColor(Ui.danger)
-                return
+                foot(summary, "Chưa chọn bảng", true)
+                return null
             }
             // A list of about 28 screens, some 4 seconds each, unless earlier clean runs tell better.
             val kept = RunTimes.get(uiPrefs, RunTimes.TABLE)
-            val seconds = n * (kept ?: 28 * 4.0) + (if (openGame.isChecked) RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0 else 30.0)
+            val seconds = n * (kept ?: (28 * 4.0)) + (RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0)
             val photos = n * 28
-            val need = photos * 900_000L
-            estimate.text =
-                "Ước tính: $n/${RankScreens.COMBOS.size} bảng · khoảng $photos ảnh · khoảng ${Format.duration(seconds.toLong())}" +
-                (if (kept != null) " (theo lượt chạy trọn trước)" else "") +
-                "\nCần khoảng ${Format.size(need)} · máy còn trống ${Format.size(filesDir.usableSpace)}"
-            estimate.setTextColor(Ui.ink)
+            val (line, short) = cost(seconds, photos * 900_000L)
+            foot(summary, "$n bảng · $photos ảnh\n$line", short)
+            return seconds
         }
-        follow()
-        updateEstimate()
-        openGame.setOnCheckedChangeListener { _, _ ->
-            follow()
-            updateEstimate()
-        }
-        (tables.values + modes.values).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
-        body.addView(Ui.text(c, "Không tick Tự mở game: mở sảnh game (hoặc trang Bảng Phân Bậc Tướng) trước khi bấm Chạy.", 12f, Ui.muted))
-        val dialog = AlertDialog.Builder(c).setTitle("Thống kê tướng").setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        refresh = { estimate() }
+        refresh()
+
+        fun pick() {
             val combos = chosen().map { it.slug }
             if (combos.isEmpty()) {
                 status("Chọn ít nhất một bảng và một chế độ")
-                return@setOnClickListener
+                return
             }
-            uiPrefs.edit().putBoolean(
-                "rankOpenGame",
-                openGame.isChecked
-            ).putBoolean("checkAccount", checkAccount.isChecked).putBoolean("traceEntry", traceEntry.isChecked)
-                .putString("rankCombos", combos.joinToString(",")).apply()
-            if (selectMacro(
-                    BuiltInMacros.ranking(
-                        openGame.isChecked,
-                        checkAccount.isChecked && checkAccount.isEnabled,
-                        traceEntry.isChecked,
-                        combos
-                    )
-                )
-            ) {
-                dialog.dismiss()
-            }
+            uiPrefs.edit().putString("rankCombos", combos.joinToString(",")).apply()
+            choose(BuiltInMacros.ranking(true, true, uiPrefs.getBoolean("traceEntry", true), combos), estimate())
         }
+        SideSheet.Page(TASK_NAMES[2], body, "Chọn", summary, onPrimary = { pick() })
     }
 
     /**
      * The shop's items, "Trang bị" ([ItemReader]): which tabs, whether a long text is dragged for the rest, whether
      * "Chi tiết đồ" of each item is opened.
      */
-    private fun itemsForm() {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
-        body.addView(
-            Ui.text(
-                c,
-                "Từ sảnh, app vào Trang bị → Chuẩn bị (tướng nào cũng được) → > ở hàng Trang bị, rồi chọn lần lượt từng món của các tab đã chọn và chụp: mô tả (kéo xem hết nếu dài) và Chi tiết đồ. Ở Phụ trợ, cột 3 được chụp theo từng món cột 2. App không bấm ✓, không đổi bộ trang bị.",
-                14f
-            )
-        )
-        val estimate = Ui.text(c, "", 13f, Ui.ink, true).also { body.addView(it) }
-
-        fun check(text: String, on: Boolean) = CheckBox(c).apply {
-            this.text = text
-            textSize = 14f
-            isChecked = on
-        }
+    private fun itemsPage(): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(this)
+        val summary = footLine()
+        var refresh: () -> Unit = {}
         // Every tab unless chosen otherwise last time.
         val saved = uiPrefs.getString("itemTabs", null)?.split(',')?.toSet()
-        body.addView(Ui.section(c, "Tab"))
-        val tabs = ItemScreens.TABS.map { t -> check(t.label, saved == null || t.slug in saved).also { body.addView(it) } }
+        val row = choices(body, "Tab")
+        val tabs = ItemScreens.TABS.map { t -> Ui.choice(this, t.label, saved == null || t.slug in saved) { refresh() }.also { row.addView(it) } }
 
         fun chosen() = ItemScreens.TABS.filterIndexed { i, _ -> tabs[i].isChecked }.map { it.slug }
+        body.addView(Ui.section(this, "Mỗi món"))
+        val text = toggleRow(body, "Kéo hết mô tả dài", uiPrefs.getBoolean("itemText", true)) { refresh() }
+        val details = toggleRow(body, "Mở Chi tiết đồ", uiPrefs.getBoolean("itemDetails", true)) { refresh() }
 
-        fun option(text: String, key: String, default: Boolean = false) = check(text, uiPrefs.getBoolean(key, default)).also {
-            body.addView(it)
-        }
-        body.addView(Ui.section(c, "Mỗi món"))
-        val text = option("Kéo xem hết mô tả dài (thêm ảnh mỗi lần kéo)", "itemText", true)
-        val details = option("Mở Chi tiết đồ (và kéo ngang hàng trang bị hình thành)", "itemDetails", true)
-        body.addView(Ui.section(c, "Vào game"))
-        val openGame = option("Tự vào sảnh an toàn, kiểm tra UID và chỉ xử lý popup đang hiện", "itemOpenGame")
-        val checkAccount = option("Kiểm tra UID · chọn tài khoản khi bấm Chạy", "checkAccount")
-        // Entry and account verification are common policy, not per-task bypass switches.
-        openGame.isChecked = true
-        openGame.visibility = View.GONE
-        checkAccount.isChecked = true
-        checkAccount.visibility = View.GONE
-        accountHelp(c, body)
-        val traceEntry = option("Lưu ảnh từng bước vào game để xem lại (menu ⋮ của lượt)", "traceEntry", true)
-
-        fun updateEstimate() {
+        fun estimate(): Double? {
             val n = chosen().size
             if (n == 0) {
-                estimate.text = "Chọn ít nhất một tab."
-                estimate.setTextColor(Ui.danger)
-                return
+                foot(summary, "Chưa chọn tab", true)
+                return null
             }
             val options = ItemReader.Options(text.isChecked, details.isChecked)
             val items = ItemReader.TYPICAL * n / ItemScreens.TABS.size
             val seconds = items * ItemReader.seconds(options) + (RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0) + 20
             val photos = ItemReader.photos(n, options)
-            val need = photos * 900_000L
-            estimate.text =
-                "Ước tính: $n/${ItemScreens.TABS.size} tab · khoảng $items món, $photos ảnh · khoảng ${Format.duration(seconds.toLong())}" +
-                "\nCần khoảng ${Format.size(need)} · máy còn trống ${Format.size(filesDir.usableSpace)}"
-            estimate.setTextColor(Ui.ink)
+            val (line, short) = cost(seconds, photos * 900_000L)
+            foot(summary, "~$items món · $photos ảnh\n$line", short)
+            return seconds
         }
-        updateEstimate()
-        (tabs + text + details).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
-        val dialog = AlertDialog.Builder(c).setTitle("Trang bị").setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        refresh = { estimate() }
+        refresh()
+
+        fun pick() {
             val slugs = chosen()
             if (slugs.isEmpty()) {
                 status("Chọn ít nhất một tab")
-                return@setOnClickListener
+                return
             }
-            uiPrefs.edit().putBoolean("itemOpenGame", openGame.isChecked).putBoolean("checkAccount", checkAccount.isChecked)
-                .putBoolean("traceEntry", traceEntry.isChecked).putBoolean("itemText", text.isChecked)
-                .putBoolean("itemDetails", details.isChecked).putString("itemTabs", slugs.joinToString(",")).apply()
-            if (selectMacro(
-                    BuiltInMacros.items(
-                        openGame.isChecked,
-                        checkAccount.isChecked,
-                        traceEntry.isChecked,
-                        slugs,
-                        text.isChecked,
-                        details.isChecked
-                    )
-                )
-            ) {
-                dialog.dismiss()
-            }
+            uiPrefs.edit().putBoolean("itemText", text.isChecked).putBoolean("itemDetails", details.isChecked)
+                .putString("itemTabs", slugs.joinToString(",")).apply()
+            choose(
+                BuiltInMacros.items(true, true, uiPrefs.getBoolean("traceEntry", true), slugs, text.isChecked, details.isChecked),
+                estimate()
+            )
         }
+        SideSheet.Page(TASK_NAMES[6], body, "Chọn", summary, onPrimary = { pick() })
     }
 
     /** The players' ranking of each hero, "Chiến khu" ([BoardReader]): which tabs, how many top players, opened or not. */
-    private fun boardForm() {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
-        body.addView(
-            Ui.text(
-                c,
-                "Từ sảnh, app vào Đấu hạng → Chiến khu (qua các màn mở mùa mới; nếu game hỏi khu vực thì chọn dòng đầu mỗi ô), rồi lần lượt chọn từng tướng trong Chọn tướng (bỏ tích Đã nhận, chạy hết tướng) và chụp bảng xếp hạng người chơi của tướng đó.",
-                14f
-            )
-        )
-        val estimate = Ui.text(c, "", 13f, Ui.ink, true).also { body.addView(it) }
-
-        fun check(text: String, on: Boolean) = CheckBox(c).apply {
-            this.text = text
-            textSize = 14f
-            isChecked = on
-        }.also { body.addView(it) }
+    private fun boardPage(): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(this)
+        val summary = footLine()
+        var refresh: () -> Unit = {}
         // The country's top three and "Số 1 máy chủ" unless chosen otherwise last time; the others when chosen.
         val saved =
             uiPrefs.getString("boardWants", null)?.split(',')?.map { it.substringBefore(':') }?.toSet()
                 ?: BoardScreens.DEFAULT.map { it.tab.slug }.toSet()
-        body.addView(Ui.section(c, "Bảng cần chụp"))
-        val order =
-            listOf(
-                BoardScreens.Tab.COUNTRY,
-                BoardScreens.Tab.TOP,
-                BoardScreens.Tab.SERVER,
-                BoardScreens.Tab.PROVINCE,
-                BoardScreens.Tab.AREA
-            )
+        val order = listOf(BoardScreens.Tab.COUNTRY, BoardScreens.Tab.TOP, BoardScreens.Tab.SERVER, BoardScreens.Tab.PROVINCE, BoardScreens.Tab.AREA)
+        val row = choices(body, "Bảng")
         val tabs = order.associateWith { t ->
-            check(
-                when (t) {
-                    BoardScreens.Tab.COUNTRY -> "Quốc gia"
-                    BoardScreens.Tab.TOP -> "Số 1 máy chủ (người mạnh nhất mỗi miền, 1 ảnh)"
-                    BoardScreens.Tab.SERVER -> "Toàn máy chủ"
-                    BoardScreens.Tab.PROVINCE -> "Tỉnh"
-                    BoardScreens.Tab.AREA -> "Miền"
-                },
-                t.slug in saved
-            )
+            val label = when (t) {
+                BoardScreens.Tab.COUNTRY -> "Quốc gia"
+                BoardScreens.Tab.TOP -> "Số 1 máy chủ"
+                BoardScreens.Tab.SERVER -> "Toàn máy chủ"
+                BoardScreens.Tab.PROVINCE -> "Tỉnh"
+                BoardScreens.Tab.AREA -> "Miền"
+            }
+            Ui.choice(this, label, t.slug in saved) { refresh() }.also { row.addView(it) }
         }
-        body.addView(Ui.section(c, "Số người top mỗi bảng"))
+        // How far down each list: the usual depths, and the one used last time if another.
+        body.addView(Ui.section(this, "Mỗi bảng"))
+        val last = uiPrefs.getInt("boardTop", 3).coerceIn(1, BoardScreens.ALL)
+        val depths = (listOf(3, 10, BoardScreens.ALL) + last).distinct().sorted()
+        var top = last
         body.addView(
-            Ui.text(
-                c,
-                "Chụp danh sách tới hạng này ở Tỉnh, Miền, Quốc gia, Toàn máy chủ (và mở từng người nếu chọn bên dưới). ${BoardScreens.ALL} là hết danh sách.",
-                12f,
-                Ui.muted
-            )
+            Ui.segmented(this, depths.map { if (it >= BoardScreens.ALL) "Hết" else "Top $it" }, depths.indexOf(last)) {
+                top = depths[it]
+                refresh()
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
         )
-        val top = Ui.field(c, "1–${BoardScreens.ALL}", uiPrefs.getInt("boardTop", 3).toString(), true)
-        body.addView(top)
-        val quickTop = LinearLayout(c)
-        listOf(3 to "Top 3", 10 to "Top 10", BoardScreens.ALL to "Hết danh sách").forEach { (n, text) ->
-            quickTop.addView(
-                Ui.button(c, text) { top.setText(n.toString()) },
-                LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-            )
+        val people = toggleRow(body, "Mở từng người chơi", uiPrefs.getBoolean("boardPlayers", true)) { refresh() }.apply {
+            contentDescription = "Mở từng người trong top: chụp hồ sơ, sao chép tên và UID"
         }
-        body.addView(quickTop)
-
-        fun topN() = top.text.toString().toIntOrNull()?.takeIf { it in 1..BoardScreens.ALL }
-        val people = check(
-            "Bấm từng người trong top: chụp Thông tin kiện tướng, sao chép tên và UID (chờ dữ liệu tải xong, rồi quay lại bảng)",
-            uiPrefs.getBoolean("boardPlayers", true)
-        )
-        body.addView(Ui.section(c, "Vào game"))
-        val openGame =
-            check(
-                "Tự vào sảnh an toàn, kiểm tra UID và chỉ xử lý popup đang hiện",
-                uiPrefs.getBoolean("boardOpenGame", false)
-            )
-        val checkAccount = check("Kiểm tra UID · chọn tài khoản khi bấm Chạy", uiPrefs.getBoolean("checkAccount", false))
-        // Entry and account verification are common policy, not per-task bypass switches.
-        openGame.isChecked = true
-        openGame.visibility = View.GONE
-        checkAccount.isChecked = true
-        checkAccount.visibility = View.GONE
-        accountHelp(c, body)
-        val traceEntry = check("Lưu ảnh từng bước vào game để xem lại (menu ⋮ của lượt)", uiPrefs.getBoolean("traceEntry", true))
-
-        fun follow() {
-            if (!openGame.isChecked) checkAccount.isChecked = false
-            traceEntry.isEnabled = openGame.isChecked
-        }
-        checkAccount.setOnCheckedChangeListener { _, on -> if (on) openGame.isChecked = true }
 
         fun chosen() = order.filter { tabs.getValue(it).isChecked }.map {
-            BoardScreens.Want(it, if (it == BoardScreens.Tab.TOP) 1 else topN() ?: BoardScreens.defaultTop(it))
+            BoardScreens.Want(it, if (it == BoardScreens.Tab.TOP) 1 else top)
         }
 
-        fun updateEstimate() {
+        fun estimate(): Double? {
             // Every hero, about 130.
             val heroes = 130
-            val n = chosen().size
-            if (n == 0 || topN() == null) {
-                estimate.text = if (n == 0) "Chọn ít nhất một bảng." else "Nhập số người top từ 1 đến ${BoardScreens.ALL}."
-                estimate.setTextColor(Ui.danger)
-                return
+            val wanted = chosen()
+            if (wanted.isEmpty()) {
+                foot(summary, "Chưa chọn bảng", true)
+                return null
             }
             // A hero: about 8 s to choose it, then 3 s a tab and 3.5 s a screen; a whole list about 12 screens.
             // A player opened: about 14 s for the card, the page, the picture and the way back; a whole list about 30.
-            val pages = chosen().sumOf { if (it.pages >= BoardScreens.ALL) 12 else it.pages }
+            val pages = wanted.sumOf { if (it.pages >= BoardScreens.ALL) 12 else it.pages }
             val opened = if (people.isChecked) {
-                chosen().filter { it.tab != BoardScreens.Tab.TOP }.sumOf { if (it.top >= BoardScreens.ALL) 30 else it.top }
+                wanted.filter { it.tab != BoardScreens.Tab.TOP }.sumOf { if (it.top >= BoardScreens.ALL) 30 else it.top }
             } else {
                 0
             }
-            val kept = RunTimes.get(uiPrefs, boardKey(chosen(), people.isChecked))
-            val seconds = heroes * (kept ?: (8.0 + n * 3.0 + pages * 3.5 + opened * 14.0)) + (
-                if (openGame.isChecked) {
-                    RunTimes.get(
-                        uiPrefs,
-                        RunTimes.ENTRY
-                    ) ?: 60.0
-                } else {
-                    20.0
-                }
-                )
+            val kept = RunTimes.get(uiPrefs, boardKey(wanted, people.isChecked))
+            val seconds = heroes * (kept ?: (8.0 + wanted.size * 3.0 + pages * 3.5 + opened * 14.0)) +
+                (RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0)
             val photos = heroes * (pages + opened * 2)
-            estimate.text =
-                "Ước tính: khoảng " +
-                "$heroes tướng · khoảng $photos ảnh · khoảng ${Format.duration(seconds.toLong())}" +
-                (if (kept != null) " (theo lượt chạy trọn trước)" else "") +
-                "\nCần khoảng ${Format.size(photos * averageShot())} · máy còn trống ${Format.size(filesDir.usableSpace)}"
-            estimate.setTextColor(Ui.ink)
+            val (line, short) = cost(seconds, photos * averageShot())
+            foot(summary, "~$heroes tướng · $photos ảnh\n$line", short)
+            return seconds
         }
-        follow()
-        updateEstimate()
-        openGame.setOnCheckedChangeListener { _, _ ->
-            follow()
-            updateEstimate()
-        }
-        (tabs.values + people).forEach { it.setOnCheckedChangeListener { _, _ -> updateEstimate() } }
-        top.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) {
-                updateEstimate()
-            }
+        refresh = { estimate() }
+        refresh()
 
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
-        body.addView(
-            Ui.text(
-                c,
-                "Không tick Tự mở game: mở sảnh game (hoặc Chiến khu) trước khi bấm Chạy. App không bao giờ bấm nút Đấu hạng trong trang Đấu hạng (nút đó bắt đầu tìm trận).",
-                12f,
-                Ui.muted
-            )
-        )
-        val dialog = AlertDialog.Builder(c).setTitle("Chiến khu").setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val topPlayers = topN()
-            if (topPlayers == null) {
-                top.error = "Nhập số từ 1 đến ${BoardScreens.ALL}; ${BoardScreens.ALL} là hết danh sách"
-                return@setOnClickListener
-            }
+        fun pick() {
             val wanted = chosen()
             if (wanted.isEmpty()) {
                 status("Chọn ít nhất một bảng")
-                return@setOnClickListener
+                return
             }
-            uiPrefs.edit().putInt("boardTop", topPlayers).putString(
-                "boardWants",
-                wanted.joinToString(",") {
-                    "${it.tab.slug}:${it.top}"
-                }
-            ).putBoolean("boardPlayers", people.isChecked)
-                .putBoolean(
-                    "boardOpenGame",
-                    openGame.isChecked
-                ).putBoolean("checkAccount", checkAccount.isChecked).putBoolean("traceEntry", traceEntry.isChecked).apply()
-            if (selectMacro(
-                    BuiltInMacros.board(
-                        openGame.isChecked,
-                        checkAccount.isChecked && checkAccount.isEnabled,
-                        traceEntry.isChecked,
-                        BuiltInMacros.ALL,
-                        wanted,
-                        people.isChecked
-                    )
-                )
-            ) {
-                dialog.dismiss()
-            }
+            uiPrefs.edit().putInt("boardTop", top).putString("boardWants", wanted.joinToString(",") { "${it.tab.slug}:${it.top}" })
+                .putBoolean("boardPlayers", people.isChecked).apply()
+            choose(
+                BuiltInMacros.board(true, true, uiPrefs.getBoolean("traceEntry", true), BuiltInMacros.ALL, wanted, people.isChecked),
+                estimate()
+            )
         }
+        SideSheet.Page(TASK_NAMES[3], body, "Chọn", summary, onPrimary = { pick() })
     }
 
     /**
-     * Cờ Liên Quân: user chooses the left categories and the right tabs independently.
-     * Detail expansion and scrolling are separate options; none of the twelve tabs is forced on.
+     * Cờ Liên Quân: the left categories and the right tabs chosen one by one; opening the details of each piece, sign
+     * or item are their own choices, none of the tabs forced on.
      */
-    private fun chessForm() {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(8)) }
-        body.addView(
-            Ui.text(
-                c,
-                "Bách khoa Cờ Liên Quân: từ sảnh → Chọn chế độ → Chế độ giải trí → Cờ Liên Quân → Bắt đầu → Trang chủ. Chọn CHÍNH XÁC các mục cần lấy; app không tự thu thập các mục không tick.",
-                14f
-            )
-        )
+    private fun chessPage(): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(this)
+        val summary = footLine()
+        var refresh: () -> Unit = {}
         val saved = uiPrefs.getString("chessTopics", "")?.split(',')?.toSet().orEmpty()
         val checks = linkedMapOf<String, CheckBox>()
-        var section = ""
-        for (topic in ChessWiki.TOPICS) {
-            if (topic.section != section) {
-                section = topic.section
-                body.addView(Ui.section(c, topic.side))
-            }
-            val box = CheckBox(c).apply {
-                text = topic.label
-                textSize = 14f
-                isChecked = topic.key in saved
-            }
-            checks[topic.key] = box
-            body.addView(box)
-        }
-        val quick = LinearLayout(c)
+        val quick = LinearLayout(this)
         quick.addView(
-            Ui.button(c, "Chọn tất cả") { checks.values.forEach { it.isChecked = true } },
-            LinearLayout.LayoutParams(0, dp(40), 1f)
+            Ui.button(this, "Chọn hết") { checks.values.forEach { it.isChecked = true } }.apply { textSize = 13f },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(6) }
         )
         quick.addView(
-            Ui.button(c, "Bỏ chọn tất cả") { checks.values.forEach { it.isChecked = false } },
-            LinearLayout.LayoutParams(0, dp(40), 1f)
+            Ui.button(this, "Bỏ hết") { checks.values.forEach { it.isChecked = false } }.apply { textSize = 13f },
+            LinearLayout.LayoutParams(0, dp(36), 1f)
         )
         body.addView(quick)
-
-        fun check(text: String, on: Boolean) = CheckBox(c).apply {
-            this.text = text
-            textSize = 14f
-            isChecked = on
-        }.also { body.addView(it) }
-        body.addView(Ui.section(c, "Thu thập nội dung"))
-        val quickCapture = check(
-            "Chụp nhanh: chỉ đọc điểm ảnh, không OCR; đặt tên theo số thứ tự (quan-co-001, vat-pham-001…)",
-            uiPrefs.getBoolean("chessQuick", true)
-        )
-        val fast = check(
-            "Chạy nhanh khi tắt Chụp nhanh: tốc độ như Lấy thông tin tướng · Chạy nhanh",
-            uiPrefs.getBoolean("chessFast", true)
-        )
-        val heroDetails = check(
-            "Mở từng quân cờ trong Tất cả quân cờ; chụp thuộc tính, kỹ năng và kéo chi tiết",
-            uiPrefs.getBoolean("chessHeroDetails", false)
-        )
-        val synergyDetails = check(
-            "Mở từng biểu tượng phe và nghề trong Tương tác",
-            uiPrefs.getBoolean("chessSynergyDetails", false)
-        )
-        val equipmentDetails = check(
-            "Mở từng trang bị và chụp bảng mô tả",
-            uiPrefs.getBoolean("chessEquipmentDetails", false)
-        )
-        body.addView(Ui.section(c, "Tải ảnh gốc từ game (tùy chọn)"))
-        body.addView(
-            Ui.text(
-                c,
-                "Game lưu ảnh bằng Save Photo → Sure vào Pictures. App ghi số ảnh trước lượt, " +
-                    "tự chép ảnh mới vào thư viện app sau Sure và phân loại theo mục đang chụp. " +
-                    "Các ảnh cũ và ảnh không xác định sẽ không bị lấy.",
-                12f,
-                Ui.muted
-            )
-        )
-        body.addView(
-            Ui.text(
-                c,
-                if (GamePhotoImport.hasSource(this)) {
-                    "Đã chọn nguồn: " + GamePhotoImport.sourceLabel(this)
-                } else {
-                    "Chưa chọn Pictures. Về app → Nhập file → Ảnh gốc trong Pictures để cấp quyền trước."
-                },
-                12f,
-                if (GamePhotoImport.hasSource(this)) Ui.success else Ui.warning
-            )
-        )
+        val rows = HashMap<String, FlowRow>()
+        for (topic in ChessWiki.TOPICS) {
+            val row = rows.getOrPut(topic.section) { choices(body, topic.side) }
+            checks[topic.key] = Ui.choice(this, topic.label, topic.key in saved) { refresh() }.also { row.addView(it) }
+        }
+        body.addView(Ui.section(this, "Cách chụp"))
+        lateinit var fast: android.widget.Switch
+        val quickCapture = toggleRow(body, "Chụp nhanh", uiPrefs.getBoolean("chessQuick", true)) { on ->
+            fast.visibility = if (on) View.GONE else View.VISIBLE
+        }.apply { contentDescription = "Chụp nhanh: chỉ đọc điểm ảnh, đặt tên theo số thứ tự" }
+        fast = toggleRow(body, "Chạy nhanh", uiPrefs.getBoolean("chessFast", true)) {}
+        fast.visibility = if (quickCapture.isChecked) View.GONE else View.VISIBLE
+        val heroDetails = toggleRow(body, "Mở từng quân cờ", uiPrefs.getBoolean("chessHeroDetails", false)) {}
+        val synergyDetails = toggleRow(body, "Mở từng phe, nghề", uiPrefs.getBoolean("chessSynergyDetails", false)) {}
+        val equipmentDetails = toggleRow(body, "Mở từng trang bị", uiPrefs.getBoolean("chessEquipmentDetails", false)) {}
+        // Photos the game saves itself (Save Photo → Sure) into Pictures, copied and sorted after each.
+        val source = GamePhotoImport.hasSource(this)
+        val nativeRow = choices(body, "Ảnh gốc của game")
         val savedNative = uiPrefs.getString("chessNativeGroups", "").orEmpty().split(',').toSet()
         val nativeChecks = linkedMapOf<String, CheckBox>()
         GamePhotoImport.GROUPS.filter { it.key != "chua-phan-loai" }.forEach { group ->
-            nativeChecks[group.key] = check("Tải " + group.title, group.key in savedNative)
+            nativeChecks[group.key] = Ui.choice(this, group.title, source && group.key in savedNative) { refresh() }.apply {
+                isEnabled = source
+                alpha = if (source) 1f else .45f
+            }.also { nativeRow.addView(it) }
         }
-        body.addView(
-            Ui.text(
-                c,
-                "Các trang và bảng chi tiết được tự động kéo, chụp đến cuối khi còn nội dung. Không cần bật tùy chọn riêng.",
-                12f,
-                Ui.muted
-            )
-        )
-        body.addView(Ui.section(c, "Bắt đầu và an toàn"))
-        val openGame = check(
-            "Tự mở game tới sảnh trước khi vào Cờ Liên Quân",
-            uiPrefs.getBoolean("chessOpenGame", true)
-        )
-        val checkAccount = check("Kiểm tra UID · chọn tài khoản khi bấm Chạy", uiPrefs.getBoolean("chessCheckAccount", false))
-        // Entry and account verification are common policy, not per-task bypass switches.
-        openGame.isChecked = true
-        openGame.visibility = View.GONE
-        checkAccount.isChecked = true
-        checkAccount.visibility = View.GONE
-        accountHelp(c, body)
-        val trace = check("Lưu ảnh các bước đăng nhập / vào sảnh", uiPrefs.getBoolean("chessTraceEntry", true))
+        if (!source) body.addView(Ui.text(this, "Chọn Pictures trong app trước", 12f, Ui.muted))
 
-        fun update() {
-            if (!openGame.isChecked) checkAccount.isChecked = false
-            trace.isEnabled = openGame.isChecked
+        fun count() {
+            val topics = checks.values.count { it.isChecked }
+            val native = nativeChecks.values.count { it.isChecked }
+            if (topics + native == 0) {
+                foot(summary, "Chưa chọn mục", true)
+            } else {
+                foot(summary, "$topics mục" + if (native > 0) " · $native nhóm ảnh gốc" else "")
+            }
         }
-        checkAccount.setOnCheckedChangeListener { _, on -> if (on) openGame.isChecked = true }
-        openGame.setOnCheckedChangeListener { _, _ -> update() }
-        update()
-        body.addView(
-            Ui.text(
-                c,
-                "Luồng vào game chung xác minh UID rồi tự vào sảnh; không buộc dừng game đang mở. " +
-                    "Lần đầu nên thử Quân cờ → Tất cả quân cờ với 1 mục trước khi chọn toàn bộ. " +
-                    "Mọi ảnh nằm trong các thư mục mục bên trái / tab bên phải / từng đối tượng. Khi trang không cuộn thêm, app chuyển sang mục tiếp theo.",
-                12f,
-                Ui.muted
-            )
-        )
-        val dialog = AlertDialog.Builder(c).setTitle("Thu thập Cờ Liên Quân")
-            .setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        refresh = { count() }
+        refresh()
+
+        fun pick() {
             val native = nativeChecks.filterValues { it.isChecked }.keys.toSet()
             if (native.isNotEmpty() && !GamePhotoImport.hasSource(this)) {
                 status("Chọn Pictures trong app trước khi tải ảnh gốc")
-                return@setOnClickListener
+                return
             }
             val selected = checks.filterValues { it.isChecked }.keys.toSet() + ChessWiki.topicsForNative(native)
             if (selected.isEmpty()) {
                 status("Chọn ít nhất một mục Bách khoa hoặc nhóm ảnh gốc")
-                return@setOnClickListener
+                return
             }
+            val trace = uiPrefs.getBoolean("chessTraceEntry", uiPrefs.getBoolean("traceEntry", true))
             val options = ChessWiki.Options(
-                selected, openGame.isChecked, checkAccount.isChecked && checkAccount.isEnabled,
-                trace.isChecked, heroDetails.isChecked, synergyDetails.isChecked, equipmentDetails.isChecked, native, fast.isChecked,
-                quick = quickCapture.isChecked
+                selected, true, true, trace, heroDetails.isChecked, synergyDetails.isChecked, equipmentDetails.isChecked, native,
+                fast.isChecked, quick = quickCapture.isChecked
             )
             uiPrefs.edit().putString("chessTopics", selected.joinToString(","))
                 .putString("chessNativeGroups", native.joinToString(","))
                 .putBoolean("chessHeroDetails", heroDetails.isChecked)
                 .putBoolean("chessFast", fast.isChecked).putBoolean("chessQuick", quickCapture.isChecked)
                 .putBoolean("chessSynergyDetails", synergyDetails.isChecked).putBoolean("chessEquipmentDetails", equipmentDetails.isChecked)
-                .putBoolean("chessOpenGame", openGame.isChecked).putBoolean("chessCheckAccount", checkAccount.isChecked)
-                .putBoolean("chessTraceEntry", trace.isChecked).apply()
-            if (selectMacro(BuiltInMacros.chess(options))) dialog.dismiss()
+                .apply()
+            choose(BuiltInMacros.chess(options), null)
         }
+        SideSheet.Page(TASK_NAMES[4], body, "Chọn", summary, onPrimary = { pick() })
     }
 
-    /**
-     * Adapter to Android's screenshot/gesture APIs. Each image is written before the reader advances.
-     * The progress ledger lets a paused/restarted step revisit the encyclopedia without resaving finished topics.
-     */
-
     /** Đề cử Pro for every hero ([ProSimpleReader]): how many combos to apply and photograph each. */
-    private fun proBuildsForm() {
-        val c = themed()
-        val body = Ui.stack(c).apply { setPadding(dp(20), dp(6), dp(20), dp(6)) }
+    private fun proPage(): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(this)
+        body.addView(Ui.section(this, "Combo mỗi tướng").apply { setPadding(0, dp(2), 0, dp(6)) })
+        val last = uiPrefs.getInt("proCombos", ProSimpleReader.MAX).coerceIn(1, BuiltInMacros.ALL)
+        val counts = (listOf(1, 3, 5, BuiltInMacros.ALL) + last).distinct().sorted()
+        var combos = last
         body.addView(
-            Ui.text(
-                c,
-                "Mở sảnh chính hoặc Chuẩn bị trong game trước. App chạy hết tướng trong Chọn tướng (bỏ tích Đã nhận). Với mỗi tướng: Phương án khác → Đề cử Pro, bấm Dùng combo từng đề cử rồi chụp màn Chuẩn bị khi combo đã hiện xong. Cuối mỗi tướng dùng lại đề cử 1. Không tự đăng nhập, không dùng Lưu ảnh của game.",
-                14f
-            )
+            Ui.segmented(this, counts.map { if (it >= BuiltInMacros.ALL) "Tất cả" else "$it" }, counts.indexOf(last)) { combos = counts[it] },
+            LinearLayout.LayoutParams(-1, -2)
         )
-        body.addView(Ui.section(c, "Số combo mỗi tướng"))
-        body.addView(
-            Ui.text(c, "Tướng có ít đề cử hơn thì lấy hết những gì có. ${BuiltInMacros.ALL} là mọi đề cử trong danh sách.", 12f, Ui.muted)
-        )
-        val combos = Ui.field(c, "1–${BuiltInMacros.ALL}", uiPrefs.getInt("proCombos", ProSimpleReader.MAX).toString(), true)
-        body.addView(combos)
-        val quick = LinearLayout(c)
-        listOf(1 to "1 combo", 3 to "3 combo", 5 to "5 combo", BuiltInMacros.ALL to "Tất cả").forEach { (n, text) ->
-            quick.addView(
-                Ui.button(c, text) { combos.setText(n.toString()) },
-                LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-            )
-        }
-        body.addView(quick)
-        val dialog = AlertDialog.Builder(c).setTitle("Đề cử Pro · Combo tướng").setView(ScrollView(c).apply { addView(body) })
-            .setPositiveButton("Chọn tác vụ", null).setNegativeButton("Hủy", null).create()
-        display(dialog)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val n = combos.text.toString().toIntOrNull()
-            if (n == null || n !in 1..BuiltInMacros.ALL) {
-                combos.error = "Nhập số từ 1 đến ${BuiltInMacros.ALL}; ${BuiltInMacros.ALL} là mọi đề cử"
-                return@setOnClickListener
+        SideSheet.Page(
+            TASK_NAMES[5],
+            body,
+            "Chọn",
+            onPrimary = {
+                uiPrefs.edit().putInt("proCombos", combos).apply()
+                choose(BuiltInMacros.proBuilds(combos = combos), null)
             }
-            uiPrefs.edit().putInt("proCombos", n).apply()
-            if (selectMacro(BuiltInMacros.proBuilds(combos = n))) dialog.dismiss()
-        }
+        )
     }
 
     /**
@@ -4462,16 +3907,11 @@ class CollectorService : AccessibilityService() {
         panelTrash.hide()
         calibrationEditor?.close()
         captureProgress.close()
-        dismissMacroPicker()
+        sideSheet?.close()
         activeDialog?.dismiss()
         panel?.let { detach(it) }
         panel = null
-        label =
-            null
-        primary = null
-        stopView = null
-        choose = null
-        progress = null
+        panelUi = null
         bubble = null
         uiPrefs.edit().putBoolean("panel", false).apply()
     }
@@ -4518,7 +3958,7 @@ class CollectorService : AccessibilityService() {
             status("Đang lưu dữ liệu; vui lòng chờ")
             return
         }
-        if (running || busy || manualBusy || activeDialog != null || macroPicker != null) return
+        if (running || busy || manualBusy || activeDialog != null) return
         upgradeBuiltIn()
         try {
             val m = readMacro()
@@ -4542,16 +3982,23 @@ class CollectorService : AccessibilityService() {
             var selectedUid: String? = null
             if (checking) {
                 if (existing && pinned == null && at > 0) {
-                    display(
-                        AlertDialog.Builder(themed()).setTitle("Chọn tài khoản cho lượt mới")
-                            .setMessage(
-                                "Lượt cũ chưa ghi tài khoản đã chọn. Tạo lượt mới để kiểm tra đúng UID trước khi chạy; ảnh của lượt cũ được giữ lại."
+                    // A run from before the account was kept: a new one checks the right UID; the old photos stay.
+                    Ui.overGame {
+                        val body = Ui.stack(this)
+                        body.addView(Ui.text(this, "Lượt cũ chưa ghi tài khoản. Tạo lượt mới để kiểm tra UID; ảnh cũ vẫn giữ.", 14f))
+                        sheet.open(
+                            SideSheet.Page(
+                                "Lượt mới",
+                                body,
+                                "Tạo lượt mới",
+                                onPrimary = {
+                                    sideSheet?.close()
+                                    reset()
+                                    handler.post { start() }
+                                }
                             )
-                            .setPositiveButton("Tạo lượt mới") { _, _ ->
-                                reset()
-                                handler.post { start() }
-                            }.setNegativeButton("Hủy", null).create()
-                    )
+                        )
+                    }
                     return
                 }
                 if (pinned == null) {
@@ -4896,23 +4343,29 @@ class CollectorService : AccessibilityService() {
         return File(filesDir, "captures/$run").takeIf { reopenable(it) }
     }
 
-    private fun askReopen(dir: File) {
-        val title = selected()?.let { MacroStore.title(it) } ?: dir.name
-        display(
-            AlertDialog.Builder(themed()).setTitle("Lượt đã bấm Dừng khi chưa xong")
-                .setMessage(
-                    "Lượt $title kết thúc bằng Dừng nhưng chưa làm hết. Chạy tiếp lượt này từ chỗ đã dừng (giữ ảnh và tiến " +
-                        "độ đã có), hay tạo lượt mới làm lại từ đầu?"
-                )
-                .setPositiveButton("Chạy tiếp lượt này") { _, _ ->
+    /** A run ended with Dừng before its end: go on with it where it stopped, or start over. */
+    private fun askReopen(dir: File) = Ui.overGame {
+        val body = Ui.stack(this)
+        body.addView(Ui.text(this, "Lượt này đã dừng giữa chừng.", 14f, Ui.muted))
+        body.addView(
+            Ui.button(this, "Làm lại từ đầu") {
+                sideSheet?.close()
+                reset()
+                status("Lượt mới sẵn sàng")
+            }
+        )
+        captureProgress.close()
+        sheet.open(
+            SideSheet.Page(
+                selected()?.let { MacroStore.title(it) } ?: dir.name,
+                body,
+                "Chạy tiếp",
+                onPrimary = {
+                    sideSheet?.close()
                     val why = reopen(dir)
                     if (why != null) status(why) else handler.post { start() }
                 }
-                .setNeutralButton("Tạo lượt mới") { _, _ ->
-                    reset()
-                    status("Lượt mới sẵn sàng. " + (selected()?.let { MacroStore.instruction(it) } ?: ""))
-                }
-                .setNegativeButton("Hủy", null).create()
+            )
         )
     }
 
@@ -7521,6 +6974,31 @@ class CollectorService : AccessibilityService() {
         }
     }
 
+    /** The panel's view of a photo just saved in [run]: a small copy, the hero (or table, tab) and the step. Off the main thread. */
+    private fun shot(run: String, file: File, bitmap: Bitmap): Shot? = try {
+        val width = 128
+        val thumb = Bitmap.createScaledBitmap(bitmap, width, (width.toLong() * bitmap.height / maxOf(1, bitmap.width)).toInt().coerceAtLeast(1), true)
+        val folder = file.parentFile
+        val hero = try {
+            JSONObject(File(folder, "hero.json").readText()).optString("name")
+        } catch (_: Exception) {
+            ""
+        }
+        val name = folder?.name.orEmpty()
+        val title = when {
+            hero.isNotBlank() && hero != "Chưa rõ tên" -> hero
+            Regex("tuong-(\\d+)").matches(name) -> "Tướng " + name.removePrefix("tuong-").trimStart('0')
+            else -> ItemScreens.TABS.firstOrNull { it.slug == name }?.label
+                ?: RankScreens.COMBOS.firstOrNull { it.slug == name }?.let { it.table.label }
+                ?: ""
+        }
+        val step = CaptureHistory.description(file.relativeTo(File(filesDir, "captures")).invariantSeparatorsPath)
+            .takeUnless { it == "Ảnh chụp màn hình" }.orEmpty()
+        Shot(run, title, step, thumb)
+    } catch (e: Throwable) {
+        null
+    }
+
     /** Writes [bitmap] as PNG off the main thread and recycles it. */
     internal fun store(bitmap: Bitmap, folder: String, name: String, replace: Boolean = false, done: (Boolean) -> Unit) {
         if (folder.isBlank() && !teaching) {
@@ -7536,10 +7014,12 @@ class CollectorService : AccessibilityService() {
         try {
             io.execute {
                 var record: Long? = null
+                var written: File? = null
                 val ok = try {
                     val dir = photoDirectory(folder, name, bitmap)
                     val basename = ProCaptureFiles.basename(name) ?: ChessCaptureFiles.screenshotBase(name)
                     val target = File(dir, "$basename.png")
+                    written = target
                     // A stop after PNG commit but before the progress journal must not overwrite
                     // an earlier numbered detail. Reuse only a visually matching existing image.
                     if (!replace && ProCaptureFiles.hero(name) == null && basename != name && target.isFile && target.length() > 0) {
@@ -7581,8 +7061,18 @@ class CollectorService : AccessibilityService() {
                         CaptureHistory.finish(this, it, ok)
                     } catch (_: Exception) {}
                 }
+                // What the panel shows while the run goes: the photo just saved, small, and what it is of.
+                val file = written
+                val shot = if (ok && file != null && folder != "manual") shot(folder, file, bitmap) else null
                 bitmap.recycle()
-                handler.post { done(ok) }
+                handler.post {
+                    if (shot != null) {
+                        lastShot = shot
+                        shotCount?.takeIf { it.first == folder }?.let { shotCount = folder to it.second + 1 }
+                        refreshPanel()
+                    }
+                    done(ok)
+                }
             }
         } catch (e: Exception) {
             bitmap.recycle()

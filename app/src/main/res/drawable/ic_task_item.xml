@@ -1,3 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M21,3 L20.3,7.2 L11.2,16.3 L7.7,12.8 L16.8,3.7 Z M4.6,12.6 L6.1,11.1 L12.9,17.9 L11.4,19.4 Z M7.4,15.2 L8.8,16.6 L4.6,20.8 L3.2,19.4 Z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Game Icons (game-icons.net), CC BY 3.0: "battle-gear" by Lorc -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 262.406 17.188 c -27.22 8.822 -54.017 28.012 -72.375 55.53 c 17.544 47.898 17.544 57.26 0 105.157 c 19.92 15.463 40.304 24.76 60.782 27.47 c -2.063 -25.563 -3.63 -51.13 1.125 -76.69 c -13.625 -1.483 -23.374 -5.995 -37 -13.874 V 82.563 c 35.866 19.096 61.84 18.777 98.813 0 v 32.22 c -13.364 6.497 -21.886 11.16 -35.25 13.218 c 3.614 25.568 3.48 51.15 1.375 76.72 c 18.644 -3.265 37.236 -12.113 55.5 -26.845 c -14.353 -47.897 -14.355 -57.26 0 -105.156 c -16.982 -28.008 -47.453 -46.633 -72.97 -55.532 m -129.594 8.218 c -25.906 110.414 -27.35 215.33 -27.4 330.922 c -18.84 -1.537 -37.582 -5.12 -56.027 -11.12 v 28.554 h 69.066 c 8.715 35.025 6.472 70.052 -1.036 105.078 h 28.13 c -7.195 -35.026 -8.237 -70.053 -.872 -105.078 h 68.904 v -28.555 c -18.49 4.942 -37.256 8.552 -56.097 10.46 c .082 -114.94 2.496 -223.068 -24.667 -330.26 z m 89.47 202.375 c 0 117.27 25.517 233.342 120.155 257.97 C 446.62 464.716 462.72 345.374 462.72 227.78 H 222.28 z" />
 </vector>
