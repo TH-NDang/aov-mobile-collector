@@ -1677,7 +1677,7 @@ class MainActivity : Activity() {
                         1 -> if (!GamePhotoImport.hasSource(this)) {
                             gamePhotosDialog()
                         } else if (run == null) {
-                            message("Hãy chạy macro Cờ Liên Quân, bật nhóm Tải ảnh gốc và lưu ảnh trước.")
+                            message("Chạy Cờ Liên Quân với nhóm Tải ảnh gốc trước.")
                         } else {
                             syncGamePhotoRun(run)
                         }
@@ -1972,7 +1972,7 @@ class MainActivity : Activity() {
                     }
                         ?: error("Không đọc được file")
                 MacroStore.archive(this, raw)
-                message("Đã thêm macro. Mở Bảng nổi → Chọn macro → Macro đã nhập để chọn.")
+                message("Đã thêm. Chọn nó trong bảng nổi: Chọn việc → Đã nhập.")
             } catch (e: Exception) {
                 message(e.message ?: "Không nhập được macro")
             }

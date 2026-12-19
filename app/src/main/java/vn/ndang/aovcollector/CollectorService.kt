@@ -267,7 +267,7 @@ class CollectorService : AccessibilityService() {
             status("Đợi thao tác hiện tại kết thúc rồi mở Chỉnh từng bước lại")
             return
         }
-        val selected = selected() ?: return status("Chọn macro trước khi chỉnh từng bước")
+        val selected = selected() ?: return status("Chọn việc trước khi chỉnh từng bước")
         if (selected.steps.length() == 0) return
         isolateTeachingState()
         macro = selected
@@ -661,6 +661,10 @@ class CollectorService : AccessibilityService() {
      * " · còn ~…" from the times of earlier runs that went through without a pause ([RunTimes]), blended with this
      * run's own pace as it goes; empty when there is nothing to go by.
      */
+
+    /** Where the pace of the time left was last taken: run and unit, blocks done, seconds spent then. */
+    private var paceMark: Triple<String, Int, Double>? = null
+
     private fun left(m: Macro): String {
         val mode = m.json.optString("collectionMode")
         val opening = m.json.optBoolean("openGame")
@@ -668,6 +672,13 @@ class CollectorService : AccessibilityService() {
         val spent = (elapsed() - (if (entered) entryMs else elapsed())) / 1000.0
         // The way into the game, while it is still to come or going on.
         val entry = if (entered) 0.0 else maxOf(0.0, (RunTimes.get(uiPrefs, RunTimes.ENTRY) ?: 60.0) - elapsed() / 1000.0)
+
+        // The seconds spent when the count of blocks done last moved, kept per run and unit.
+        fun paced(unit: String, left: Int, done: Int, kept: Double?): Double? {
+            val mark = paceMark?.takeIf { it.first == "$runId/$unit" && it.second == done }
+                ?: Triple("$runId/$unit", done, spent).also { paceMark = it }
+            return RunTimes.countdown(left, done, mark.third, spent, kept)
+        }
         val rest = when (mode) {
             "all", "pick" -> {
                 val heroes = m.json.optInt("heroCount", 1)
@@ -675,19 +686,19 @@ class CollectorService : AccessibilityService() {
                 val perHero = ((m.steps.length() - lead) / heroes).coerceAtLeast(1)
                 val target = if (mode == "pick") heroes else minOf(heroes, listTotal ?: if (heroes >= BuiltInMacros.ALL) 130 else heroes)
                 val doneHeroes = ((index - lead).coerceAtLeast(0) / perHero).coerceAtMost(target)
-                RunTimes.remaining(target - doneHeroes, doneHeroes, spent, RunTimes.get(uiPrefs, heroKey(m)))
+                paced("hero", target - doneHeroes, doneHeroes, RunTimes.get(uiPrefs, heroKey(m)))
             }
             "single" -> RunTimes.get(uiPrefs, heroKey(m))?.let { maxOf(0.0, it - elapsed() / 1000.0) }
             "board" -> {
                 // Every hero, about 130.
                 val heroes = 130
                 val doneHeroes = boardNext?.takeIf { it.first.startsWith("$runId/") }?.second ?: 0
-                RunTimes.remaining(heroes - doneHeroes, doneHeroes, spent, RunTimes.get(uiPrefs, boardKey(m)))
+                paced("board", heroes - doneHeroes, doneHeroes, RunTimes.get(uiPrefs, boardKey(m)))
             }
             "ranking" -> {
                 val tables = BuiltInMacros.rankCombos(m.json).size
                 val doneTables = rankingDone?.takeIf { it.first.startsWith("$runId/") }?.second?.size ?: 0
-                RunTimes.remaining(tables - doneTables, doneTables, spent, RunTimes.get(uiPrefs, RunTimes.TABLE))
+                paced("table", tables - doneTables, doneTables, RunTimes.get(uiPrefs, RunTimes.TABLE))
             }
             else -> null
         } ?: return ""
@@ -1207,7 +1218,7 @@ class CollectorService : AccessibilityService() {
                 setPadding(padding, padding, padding, padding)
             }
             background = Ui.shape(
-                Color.argb(237, 15, 16, 19),
+                Color.argb(250, 15, 16, 19),
                 dp(if (compact) PanelOverlayGeometry.COMPACT_SIZE_DP / 2 else 16),
                 Color.argb(26, 255, 255, 255)
             )
@@ -1375,7 +1386,7 @@ class CollectorService : AccessibilityService() {
     /** The panel's main button: Chạy, Tạm dừng, Tiếp tục, or a new run once one ended. */
     private fun primaryAction() {
         when {
-            teaching -> status("Đang chỉnh theo macro; dùng Chạy bước / Tiếp hoặc Dừng")
+            teaching -> status("Đang chỉnh từng bước: bấm Chạy bước / Tiếp hoặc Dừng")
             running -> pause("Đã tạm dừng")
             busy || manualBusy -> status("Đang hoàn tất thao tác hiện tại…")
             ended() -> stoppedEarly()?.let(::askReopen) ?: run {
@@ -1405,6 +1416,12 @@ class CollectorService : AccessibilityService() {
         !prefs.getBoolean("stopped", false) &&
         prefs.getInt("step", 0) < m.steps.length()
 
+    private var panelTicking = false
+    private val panelTick = Runnable {
+        panelTicking = false
+        if (running) refreshPanel()
+    }
+
     private fun refreshPanel() {
         val ui = panelUi
         val ring = bubble
@@ -1412,6 +1429,11 @@ class CollectorService : AccessibilityService() {
         val s = panelState(selected())
         ui?.bind(s)
         refreshSettings()
+        // The clock and the time left move every second while a run goes and the panel is open.
+        if (running && ui != null && !panelTicking) {
+            panelTicking = true
+            handler.postDelayed(panelTick, 1000L - elapsed() % 1000L)
+        }
         if (ring != null) {
             val going = s.phase == PanelState.Phase.RUNNING || s.phase == PanelState.Phase.BUSY
             ring.progress = if (going) s.percent ?: -1 else null
@@ -1485,7 +1507,11 @@ class CollectorService : AccessibilityService() {
                 val known = mode == "pick" || listTotal != null || heroes < BuiltInMacros.ALL
                 val target = if (mode == "pick") heroes else minOf(heroes, listTotal ?: heroes)
                 val done = ((at - lead).coerceAtLeast(0) / perHero).coerceAtMost(target)
-                val current = minOf(target, done + 1)
+                // Running, [at] is the step going now; paused, it is the step to go next, so the hero shown is the one
+                // of the last step done: the same hero before and after Tạm dừng.
+                val going = phase == PanelState.Phase.RUNNING || phase == PanelState.Phase.BUSY
+                val last = if (going) at else (at - 1).coerceAtLeast(lead)
+                val current = minOf(target, (last - lead).coerceAtLeast(0) / perHero + 1)
                 if (known) "$current / $target tướng" to done * 100 / maxOf(1, target) else "Tướng $current" to null
             }
             "single" -> null to at * 100 / maxOf(1, m.steps.length())
@@ -1943,7 +1969,11 @@ class CollectorService : AccessibilityService() {
 
         fun renderNames() = Ui.overGame {
             chips.removeAllViews()
-            val read = fromText()
+            // One chip a hero, as the run takes them: a name spelt two ways ("Supenman", "Superman") is one hero.
+            val read = fromText().fold(ArrayList<String>()) { shown, name ->
+                if (shown.none { same(it, name) }) shown += name
+                shown
+            }
             val kept = HeroIndex.names(known).map { HeroNames.slug(it) }
             for (n in read) {
                 val fresh = kept.isNotEmpty() && kept.none { HeroFinder.same(it, HeroNames.slug(n)) }
@@ -3868,7 +3898,7 @@ class CollectorService : AccessibilityService() {
             }
         }
         if (entries.isEmpty()) {
-            status("Chưa có macro. Vào Cài đặt → Nâng cao để nhập.")
+            status("Chưa có việc nào. Nhập file trong Cài đặt của app.")
             return
         }
         display(
@@ -4009,9 +4039,9 @@ class CollectorService : AccessibilityService() {
     fun start() = startWithAccount(null)
 
     private fun startWithAccount(pickedAccount: String?) {
-        if (teaching) return status("Đang chỉnh theo macro; bấm Chạy bước / Tiếp hoặc Dừng")
+        if (teaching) return status("Đang chỉnh từng bước: bấm Chạy bước / Tiếp hoặc Dừng")
         if (teachingEntry) return status("Đang vào sảnh để chỉnh từng bước; bấm Dừng nếu muốn hủy")
-        if (calibrationTesting || gesturesInFlight > 0) return status("Đợi thao tác thử kết thúc trước khi chạy macro")
+        if (calibrationTesting || gesturesInFlight > 0) return status("Đợi thao tác thử xong rồi chạy")
         calibrationEditor?.close()
         if (afterRunChat != null) {
             status("Đang gửi câu lệnh sau lượt trong ChatGPT")
@@ -4192,7 +4222,7 @@ class CollectorService : AccessibilityService() {
     }
 
     fun reset() {
-        if (teaching) return status("Đang chỉnh theo macro; bấm Dừng trước khi tạo lượt mới")
+        if (teaching) return status("Đang chỉnh từng bước: Dừng trước khi tạo lượt mới")
         if (busy ||
             manualBusy
         ) {
@@ -4494,7 +4524,7 @@ class CollectorService : AccessibilityService() {
         if (teachingEntry) {
             interrupt()
             captureShield.reset()
-            status("Đã hủy vào sảnh; macro vẫn tạm dừng")
+            status("Đã hủy vào sảnh; lượt vẫn tạm dừng")
             return
         }
         if (!canStop()) {

@@ -1,5 +1,6 @@
 package vn.ndang.aovcollector
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -76,6 +77,9 @@ internal class FloatingPanel private constructor(private val context: Context, p
     companion object {
         /** Built in the look of the views over the game. */
         fun create(context: Context, actions: Actions) = Ui.overGame { FloatingPanel(context, actions) }
+
+        private const val GLYPH_DP = 16
+        private const val GLYPH_GAP_DP = 6
     }
 
     interface Actions {
@@ -269,6 +273,9 @@ internal class FloatingPanel private constructor(private val context: Context, p
             background = Ui.shape(Ui.ink, dp(12))
         }
         buttons.addView(primary, LinearLayout.LayoutParams(0, dp(44), 1f))
+        for (b in listOf(secondary, primary)) {
+            b.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) b.post { fit(b) } }
+        }
         stop = square(R.drawable.ic_panel_stop, "Dừng") { actions.stop() }
         buttons.addView(stop, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
         capture = square(R.drawable.ic_panel_camera, "Chụp") { actions.capture() }
@@ -295,12 +302,20 @@ internal class FloatingPanel private constructor(private val context: Context, p
     private fun glyph(button: Button, icon: Int, color: Int) {
         val d = context.getDrawable(icon)?.mutate()?.apply {
             setTint(color)
-            setBounds(0, 0, dp(16), dp(16))
+            setBounds(0, 0, dp(GLYPH_DP), dp(GLYPH_DP))
         }
         button.setCompoundDrawables(d, null, null, null)
-        button.compoundDrawablePadding = dp(6)
-        button.setPadding(dp(14), 0, dp(14), 0)
+        button.compoundDrawablePadding = dp(GLYPH_GAP_DP)
         button.gravity = Gravity.CENTER
+        fit(button)
+    }
+
+    /** The icon and its word together in the middle of the button, not the icon at the edge and the word apart. */
+    private fun fit(button: Button) {
+        if (button.width == 0) return
+        val content = dp(GLYPH_DP) + dp(GLYPH_GAP_DP) + button.paint.measureText(button.text.toString())
+        val side = ((button.width - content) / 2f).toInt().coerceAtLeast(dp(8))
+        if (button.paddingLeft != side || button.paddingRight != side) button.setPadding(side, 0, side, 0)
     }
 
     private fun stat(icon: Int, name: String) = line(11f, Ui.muted).apply {
@@ -373,8 +388,11 @@ internal class FloatingPanel private constructor(private val context: Context, p
             },
             16
         )
-        reason.text = s.reason.orEmpty()
-        show(reason, paused && !s.reason.isNullOrEmpty())
+        // The state line already says "Đã tạm dừng": the box below only says why.
+        val why = s.reason.orEmpty().trim().removePrefix("Đã tạm dừng").trimStart(' ', ':', '·', '.', ',', '-', '—').trim()
+            .replaceFirstChar { it.uppercase() }
+        reason.text = why
+        show(reason, paused && why.isNotEmpty())
 
         show(bar, going || paused)
         bar.isIndeterminate = going && s.percent == null
@@ -423,9 +441,11 @@ internal class FloatingPanel private constructor(private val context: Context, p
             PanelState.Phase.PAUSED -> "Tiếp tục" to R.drawable.ic_panel_play
             else -> "Lượt mới" to R.drawable.ic_panel_reset
         }
-        primary.text = caption
-        primary.contentDescription = caption
-        glyph(primary, glyph, Ui.colors.onAccent)
+        if (primary.text.toString() != caption) {
+            primary.text = caption
+            primary.contentDescription = caption
+            glyph(primary, glyph, Ui.colors.onAccent)
+        }
         primary.isEnabled = s.canStart
         primary.alpha = if (s.canStart) 1f else .45f
     }
@@ -435,6 +455,8 @@ internal class FloatingPanel private constructor(private val context: Context, p
  * The panel folded into a round button: "AOV", or while a run goes, how far it is as a ring and a number. Tap opens
  * the panel; it drags like the panel.
  */
+// The app has no AppCompat: a plain TextView like every other view over the game.
+@SuppressLint("AppCompatCustomView")
 internal class RingBubble(context: Context) : TextView(context) {
     private val density = resources.displayMetrics.density
     private val stroke = 3 * density

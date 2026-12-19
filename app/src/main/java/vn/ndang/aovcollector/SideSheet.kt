@@ -188,7 +188,7 @@ internal class SideSheet(
                 return super.dispatchKeyEvent(event)
             }
         }.apply {
-            background = Ui.shape(Color.argb(240, 15, 16, 19), dp(16), Color.argb(26, 255, 255, 255))
+            background = Ui.shape(Color.argb(250, 15, 16, 19), dp(16), Color.argb(26, 255, 255, 255))
             clipToOutline = true
             elevation = dp(8).toFloat()
         }
@@ -227,7 +227,13 @@ internal class SideSheet(
         top.body.setPadding(dp(16), dp(10), dp(16), dp(14))
         if (top.scroll) {
             val s = ScrollView(context).apply {
+                // A page longer than the box shows it: the bar stays and the last line fades out.
                 isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = false
+                scrollBarSize = dp(3)
+                verticalScrollbarThumbDrawable = Ui.shape(Color.argb(120, 255, 255, 255), dp(2))
+                isVerticalFadingEdgeEnabled = true
+                setFadingEdgeLength(dp(36))
                 isFillViewport = true
                 addView(top.body, FrameLayout.LayoutParams(-1, -2))
             }

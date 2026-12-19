@@ -242,8 +242,13 @@ object Ui {
         isChecked = on
         showText = false
         minHeight = dp(c, 48)
-        thumbTintList = checkedColors(colors.onAccent, if (colors === DARK) Color.rgb(160, 162, 170) else Color.WHITE)
-        trackTintList = checkedColors(colors.accentFill, if (colors === DARK) Color.rgb(64, 66, 74) else Color.rgb(200, 202, 207))
+        // On reads as lit: a white knob on a light track over the game, a white knob on an ink track on paper.
+        thumbTintList = checkedColors(Color.WHITE, if (colors === DARK) Color.rgb(132, 134, 142) else Color.WHITE)
+        trackTintList =
+            checkedColors(
+                if (colors === DARK) Color.rgb(176, 178, 186) else colors.accentFill,
+                if (colors === DARK) Color.rgb(54, 56, 63) else Color.rgb(200, 202, 207)
+            )
         setOnCheckedChangeListener { _, checked -> change(checked) }
     }
 
