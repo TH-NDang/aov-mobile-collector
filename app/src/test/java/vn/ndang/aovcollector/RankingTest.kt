@@ -968,4 +968,15 @@ class RankingTest {
         assertEquals(25.0, RunTimes.blend(30.0, 20.0), .001)
         assertEquals(20.0, RunTimes.blend(null, 20.0), .001)
     }
+
+    @Test fun timeLeftCountsDownWhileAHeroGoes() {
+        // 10 heroes done in 200 s, 90 left at 20 s: 1800 s when the tenth ended.
+        assertEquals(1800.0, RunTimes.countdown(90, 10, 200.0, 200.0, 30.0)!!, .001)
+        // 12 s into the eleventh: 12 s less, not more as spent / done would make it.
+        assertEquals(1788.0, RunTimes.countdown(90, 10, 200.0, 212.0, 30.0)!!, .001)
+        // A slow hero holds at the heroes after it instead of going up.
+        assertEquals(89 * 20.0, RunTimes.countdown(90, 10, 200.0, 260.0, 30.0)!!, .001)
+        assertEquals(0.0, RunTimes.countdown(0, 100, 2000.0, 2010.0, 30.0)!!, .001)
+        assertNull(RunTimes.countdown(100, 0, 0.0, 5.0, null))
+    }
 }

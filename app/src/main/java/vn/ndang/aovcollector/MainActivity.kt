@@ -365,6 +365,7 @@ class MainActivity : Activity() {
                     it.canonicalPath.startsWith(captures.canonicalPath + "/")
             }
         savedInstanceState?.getString("history-search")?.let { historyQueries[(folder ?: captures).path] = it }
+        settingsShown = savedInstanceState?.getBoolean("settings", false) ?: false
         pendingExport = savedInstanceState?.getStringArrayList("export")?.map { File(it) }.orEmpty()
         pendingCopy = savedInstanceState?.getStringArrayList("copy")?.map { File(it) }.orEmpty()
         window.statusBarColor = Ui.canvas
@@ -383,6 +384,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("folder", folder?.path)
+        out.putBoolean("settings", settingsShown)
         out.putString(
             "history-search",
             historyQueries[
@@ -406,7 +408,7 @@ class MainActivity : Activity() {
             }
         }
         FileJob.screen = jobDone
-        if (historyRoot != null) showHistory()
+        if (historyRoot != null || settingsShown) showHistory()
         crashNotice()
         // Returning from the game: fetch exactly the photos marked by Save Photo in the last run.
         GamePhotoSync.request(this)
@@ -511,95 +513,152 @@ class MainActivity : Activity() {
         return root
     }
 
+    /** The home screen's head: the name, the settings, the one thing to do (open the panel), and Trợ năng when it is off. */
     private fun header(root: LinearLayout) {
-        val top = Ui.stack(this).apply { setPadding(dp(20), dp(10), dp(20), dp(12)) }
+        val top = Ui.stack(this).apply { setPadding(dp(20), dp(6), dp(8), dp(6)) }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(Ui.text(this, "AOV Collector", 24f, Ui.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(Ui.text(this, "AOV Collector", 22f, Ui.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
         heading.addView(
-            Ui.text(this, "Hướng dẫn", 12f, Ui.accent, true).apply {
-                setPadding(dp(8), dp(12), 0, dp(12))
-                setOnClickListener { help() }
-            }
+            Ui.iconButton(this, R.drawable.ic_panel_settings, "Cài đặt") {
+                showSettings()
+            },
+            LinearLayout.LayoutParams(dp(48), dp(48))
         )
         top.addView(heading)
-        top.addView(Ui.text(this, "Thu thập trong game · quản lý ảnh tại đây", 13f, Ui.muted))
-        val row = LinearLayout(this)
-        val connected = CollectorService.current != null
-        headerAction(row, "access", if (connected) "Đã bật Trợ năng" else "Bật Trợ năng", if (connected) Ui.success else Ui.accent) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        headerAction(row, "import", "Nhập file", Ui.accent) { importMenu() }
-        headerAction(row, "account", "Tài khoản (" + Accounts.list(this).size + ")", Ui.accent) { accountDialog() }
-        headerAction(row, "theme", "Giao diện", Ui.accent) { themeDialog() }
-        headerAction(row, "float", "Bảng nổi", Ui.accent) {
-            val service = CollectorService.current
-            if (service ==
-                null
-            ) {
-                message("Bấm Bật Trợ năng, bật AOV Collector rồi quay lại.")
-            } else {
-                service.showPanel()
-                Toast.makeText(this, "Mở game, bấm Chọn macro trên bảng nổi để chọn cách chụp.", Toast.LENGTH_LONG).show()
+        val inner = Ui.stack(this).apply { setPadding(0, dp(2), dp(12), dp(6)) }
+        if (CollectorService.current == null) {
+            val banner = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(6), dp(6), dp(6))
+                background = Ui.shape(Ui.pale, dp(14))
             }
-        }
-        top.addView(row)
-        top.addView(
-            Ui.text(
-                this,
-                if (GamePhotoImport.hasSource(this)) {
-                    "Tự đồng bộ ảnh gốc theo lượt · " + GamePhotoImport.sourceLabel(this) + " ›"
-                } else {
-                    "Ảnh gốc theo lượt · Chọn Pictures một lần ›"
+            banner.addView(Ui.text(this, "Trợ năng đang tắt", 14f, Ui.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+            banner.addView(
+                Ui.button(this, "Bật", true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }.apply {
+                    contentDescription = "Bật Trợ năng"
+                    setPadding(dp(20), 0, dp(20), 0)
                 },
-                12f,
-                Ui.accent,
-                true
-            ).apply {
-                setPadding(dp(6), dp(8), dp(6), dp(5))
-                contentDescription = "Thiết lập tự đồng bộ ảnh gốc vào cùng lượt thu thập"
-                setOnClickListener { gamePhotosDialog() }
-            }
+                LinearLayout.LayoutParams(-2, dp(40))
+            )
+            inner.addView(banner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        inner.addView(
+            Ui.button(this, "Mở bảng nổi", true) { openPanel() }.apply {
+                contentDescription = "Bảng nổi"
+                Ui.glyph(this, R.drawable.ic_panel_play, Ui.colors.onAccent, gap = 8)
+            },
+            LinearLayout.LayoutParams(-1, dp(48))
         )
-        top.addView(
-            Ui.text(this, "Sau khi hoàn tất · Drive → dot của bạn ›", 12f, Ui.accent, true).apply {
-                setPadding(dp(6), dp(8), dp(6), dp(5))
-                setOnClickListener { AfterRunSettings.show(this@MainActivity) { showHistory() } }
-            }
-        )
-        top.addView(
-            CheckBox(this).apply {
-                text = "Hiện vùng thao tác"
-                contentDescription = "Hiện điểm chạm, đường vuốt và khung nhận dạng; tự ẩn khi chụp ảnh"
-                val prefs = getSharedPreferences("ui", MODE_PRIVATE)
-                isChecked = prefs.getBoolean(GestureDebugOverlay.PREFERENCE, false)
-                setOnCheckedChangeListener { _, checked ->
-                    prefs.edit().putBoolean(GestureDebugOverlay.PREFERENCE, checked).apply()
-                    CollectorService.current?.updateGestureDebug()
-                }
-            }
-        )
-        top.addView(
-            CheckBox(this).apply {
-                text = "Im lặng thông báo khi chạy"
-                contentDescription = "Khi lượt chạy, bật Không làm phiền của app: vẫn nhận cuộc gọi và báo thức, " +
-                    "thông báo khác không kêu, không bật lên che game"
-                val prefs = getSharedPreferences("ui", MODE_PRIVATE)
-                isChecked = prefs.getBoolean(QuietRun.PREFERENCE, false)
-                quietBox = this
-                setOnCheckedChangeListener { box, checked ->
-                    prefs.edit().putBoolean(QuietRun.PREFERENCE, checked).apply()
-                    CollectorService.current?.quietChanged()
-                    if (checked && !QuietRun(this@MainActivity).allowed) askQuietAccess(box as CheckBox)
-                }
-            }
-        )
+        top.addView(inner)
         root.addView(top)
     }
 
-    private var quietBox: CheckBox? = null
+    private fun openPanel() {
+        val service = CollectorService.current
+        if (service == null) {
+            message("Bật Trợ năng cho AOV Collector rồi quay lại.")
+        } else {
+            service.showPanel()
+            Toast.makeText(this, "Bảng nổi đã mở · vào Liên Quân", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Settings is a screen of its own; ‹ or Back returns to the list. */
+    private var settingsShown = false
+
+    private fun showSettings() {
+        historyScroll?.let { scrollMemory[shownKey] = it.scrollY }
+        ++historySearchToken
+        historyRoot = null
+        historyScroll = null
+        settingsShown = true
+        val root = shell()
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(20), dp(6))
+        }
+        bar.addView(
+            Ui.iconButton(this, R.drawable.ic_panel_back, "Quay lại") {
+                settingsShown = false
+                showHistory()
+            },
+            LinearLayout.LayoutParams(dp(48), dp(48))
+        )
+        bar.addView(Ui.text(this, "Cài đặt", 20f, Ui.ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(bar)
+        val body = Ui.stack(this).apply { setPadding(dp(20), 0, dp(20), dp(28)) }
+        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        val ui = getSharedPreferences("ui", MODE_PRIVATE)
+        body.addView(Ui.section(this, "Chung"))
+        body.addView(
+            Ui.navRow(this, "Trợ năng", if (CollectorService.current != null) "Đang bật" else "Đang tắt", R.drawable.ic_panel_check) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        )
+        body.addView(Ui.navRow(this, "Giao diện", Ui.theme(this).label, R.drawable.ic_panel_theme) { themeDialog() })
+        body.addView(
+            Ui.navRow(
+                this,
+                "Tài khoản",
+                Accounts.list(this).size.takeIf {
+                    it > 0
+                }?.toString(),
+                R.drawable.ic_panel_account
+            ) { accountDialog() }
+        )
+        body.addView(
+            Ui.navRow(
+                this,
+                "Ảnh gốc của game",
+                if (GamePhotoImport.hasSource(this)) GamePhotoImport.sourceLabel(this) else "Chưa chọn",
+                R.drawable.ic_panel_folder
+            ) { gamePhotosDialog() }.apply { contentDescription = "Thiết lập tự đồng bộ ảnh gốc vào cùng lượt thu thập" }
+        )
+        body.addView(
+            Ui.navRow(this, "Sau khi hoàn tất", icon = R.drawable.ic_panel_cloud) {
+                AfterRunSettings.show(this@MainActivity) { showHistory() }
+            }
+        )
+        body.addView(Ui.navRow(this, "Nhập file", icon = R.drawable.ic_panel_import) { importMenu() })
+        body.addView(Ui.section(this, "Khi chạy"))
+        body.addView(
+            Ui.toggle(this, "Hiện vùng thao tác", ui.getBoolean(GestureDebugOverlay.PREFERENCE, false)) { checked ->
+                ui.edit().putBoolean(GestureDebugOverlay.PREFERENCE, checked).apply()
+                CollectorService.current?.updateGestureDebug()
+            }.apply { contentDescription = "Hiện điểm chạm, đường vuốt và khung nhận dạng; tự ẩn khi chụp ảnh" },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        lateinit var quiet: android.widget.Switch
+        quiet = Ui.toggle(this, "Im lặng thông báo", ui.getBoolean(QuietRun.PREFERENCE, false)) { checked ->
+            ui.edit().putBoolean(QuietRun.PREFERENCE, checked).apply()
+            CollectorService.current?.quietChanged()
+            if (checked && !QuietRun(this@MainActivity).allowed) askQuietAccess(quiet)
+        }.apply {
+            contentDescription = "Khi lượt chạy, bật Không làm phiền của app: vẫn nhận cuộc gọi và báo thức"
+        }
+        quietBox = quiet
+        body.addView(quiet, LinearLayout.LayoutParams(-1, -2))
+        body.addView(Ui.section(this, "Trợ giúp"))
+        body.addView(Ui.navRow(this, "Hướng dẫn", icon = R.drawable.ic_panel_help) { help() })
+        if (CrashLog.file(this).exists()) {
+            body.addView(Ui.navRow(this, "Nhật ký lỗi", icon = R.drawable.ic_panel_history) { showLog("Nhật ký lỗi") })
+        }
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            ""
+        }
+        body.addView(
+            Ui.text(this, "AOV Collector $version\nIcon: game-icons.net · CC BY 3.0", 12f, Ui.muted).apply {
+                setPadding(0, dp(20), 0, 0)
+            }
+        )
+    }
+
+    private var quietBox: android.widget.CompoundButton? = null
 
     /** Do Not Disturb needs the user's grant in Settings; without it the box would promise nothing. */
-    private fun askQuietAccess(box: CheckBox) {
+    private fun askQuietAccess(box: android.widget.CompoundButton) {
         AlertDialog.Builder(this)
             .setTitle("Cho phép Không làm phiền")
             .setMessage(
@@ -621,30 +680,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun headerAction(row: LinearLayout, kind: String, label: String, color: Int, action: () -> Unit) {
-        val cell = Ui.stack(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(3), dp(9), dp(3), 0)
-        }
-        val icon = ImageButton(this).apply {
-            setImageDrawable(ActionIcon(kind, color))
-            background = Ui.shape(Ui.surface, dp(16), Ui.border)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            contentDescription = label
-            tooltipText = label
-            setOnClickListener { action() }
-        }
-        cell.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
-        cell.addView(
-            Ui.text(this, label, 11f, Ui.muted, true).apply {
-                gravity = Gravity.CENTER
-                maxLines = 2
-                setOnClickListener { action() }
-            }
-        )
-        row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
-    }
-
     // A run's record of the way into the game is opened from the run's menu, not listed as a hero folder.
     private fun items(): List<File> = (folder ?: captures).listFiles()?.filter {
         (it.isDirectory && it.name != GameEntry.TRACE_DIR) ||
@@ -661,8 +696,13 @@ class MainActivity : Activity() {
         }.thenBy { RankingCaptureFiles.sortKey(it.name) }.thenBy { it.name }
     ).orEmpty()
 
-    /** Local search in this folder, or every nested folder when searching from history root. */
+    /** The screen in front made again: the settings when they are open, else the list. */
     private fun showHistory() {
+        if (settingsShown) showSettings() else renderHistory()
+    }
+
+    /** Local search in this folder, or every nested folder when searching from history root. */
+    private fun renderHistory() {
         historyScroll?.let { scrollMemory[shownKey] = it.scrollY }
         ++historySearchToken
         historySearchTask?.let { historySearchHandler.removeCallbacks(it) }
@@ -694,7 +734,7 @@ class MainActivity : Activity() {
         bar.addView(
             Ui.text(
                 this,
-                if (selecting) "Đã chọn " + selected.size else folder?.let { title(it) } ?: "Lịch sử",
+                if (selecting) "Đã chọn " + selected.size else folder?.let { title(it) } ?: "Các lượt",
                 20f,
                 Ui.ink,
                 true
@@ -716,7 +756,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), 0, dp(20), 0)
         }
-        val input = Ui.field(this, if (folder == null) "Tìm trong toàn bộ lịch sử…" else "Tìm trong " + title(scope) + "…", query).apply {
+        val input = Ui.field(this, if (folder == null) "Tìm tướng, ảnh…" else "Tìm trong " + title(scope) + "…", query).apply {
             textSize = 14f
             setSingleLine(true)
             isEnabled = !selecting
@@ -777,31 +817,20 @@ class MainActivity : Activity() {
             visible = list
             body.removeAllViews()
             val searching = filter.isNotBlank()
+            // A count only while searching; the list says the rest.
             hint.text = if (searching) {
-                list.size.toString() +
-                    (if (list.size >= HistorySearch.LIMIT) "+ kết quả · nhập cụ thể hơn" else " kết quả") +
-                    " trong " + (folder?.let { title(it) } ?: "toàn bộ lịch sử")
-            } else if (folder == null) {
-                "Các lượt thu thập đã lưu"
+                list.size.toString() + (if (list.size >= HistorySearch.LIMIT) "+ kết quả · gõ cụ thể hơn" else " kết quả")
             } else {
-                "Nội dung thư mục hiện tại"
+                ""
             }
+            hint.visibility = if (searching) View.VISIBLE else View.GONE
             if (list.isEmpty()) {
-                val empty = Ui.card(this)
-                empty.addView(Ui.text(this, if (searching) "Không tìm thấy kết quả" else "Ảnh sẽ xuất hiện ở đây", 19f, Ui.ink, true))
-                empty.addView(
-                    Ui.text(
-                        this,
-                        if (searching) {
-                            "Thử tên tướng, kỹ năng, tab hoặc tên ảnh khác. Có thể tìm không dấu."
-                        } else {
-                            "Mở bảng nổi → chọn tác vụ → Chạy. Mỗi lượt được lưu trong một thư mục."
-                        },
-                        13f,
-                        Ui.muted
-                    )
+                body.addView(
+                    Ui.text(this, if (searching) "Không tìm thấy" else "Chưa có lượt nào", 15f, Ui.muted).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(0, dp(40), 0, dp(40))
+                    }
                 )
-                body.addView(empty)
             }
             // A run that went on after a pause: its folders gathered by the going that wrote them, each with a head.
             val runDir = folder?.takeIf { !searching && it.parentFile == captures }
@@ -904,13 +933,13 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
 
-        val free = " · máy còn trống " + Format.size(filesDir.usableSpace)
+        val free = " · còn trống " + Format.size(filesDir.usableSpace)
         if (selecting) {
             root.addView(
                 Ui.text(
                     this,
                     if (selected.isEmpty()) {
-                        "Chọn mục để lưu ZIP hoặc xóa" + free
+                        "Chạm để chọn" + free
                     } else {
                         "Đã chọn " +
                             Format.size(
@@ -918,7 +947,6 @@ class MainActivity : Activity() {
                                     if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
                                 }
                             ) +
-                            " · file ZIP có dung lượng gần như vậy" +
                             free
                     },
                     12f,
@@ -929,8 +957,7 @@ class MainActivity : Activity() {
             root.addView(
                 Ui.text(
                     this,
-                    "Ảnh đã lưu: " +
-                        Format.size(captures.walkTopDown().filter { it.isFile }.sumOf { it.length() }) + free,
+                    Format.size(captures.walkTopDown().filter { it.isFile }.sumOf { it.length() }) + " ảnh đã lưu" + free,
                     12f,
                     Ui.muted
                 )
@@ -1168,7 +1195,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Legacy navigation")
     override fun onBackPressed() {
-        if (historyRoot ==
+        if (settingsShown) {
+            settingsShown = false
+            showHistory()
+        } else if (historyRoot ==
             null
         ) {
             showHistory()
@@ -1642,7 +1672,7 @@ class MainActivity : Activity() {
                         1 -> if (!GamePhotoImport.hasSource(this)) {
                             gamePhotosDialog()
                         } else if (run == null) {
-                            message("Hãy chạy macro Cờ Liên Quân, bật nhóm Tải ảnh gốc và lưu ảnh trước.")
+                            message("Chạy Cờ Liên Quân với nhóm Tải ảnh gốc trước.")
                         } else {
                             syncGamePhotoRun(run)
                         }
@@ -1653,6 +1683,7 @@ class MainActivity : Activity() {
                                 File(captures, GamePhotoImport.ROOT)
                             }
                             if (images.isDirectory) {
+                                settingsShown = false
                                 historyTrail.add(folder)
                                 folder = images
                                 selected.clear()
@@ -1693,10 +1724,14 @@ class MainActivity : Activity() {
     }
 
     private fun help() {
-        val dialog = AlertDialog.Builder(
-            this
-        ).setMessage(
-            "1. Bật Trợ năng cho AOV Collector.\n2. Mở Bảng nổi rồi mở Liên Quân.\n3. Trên bảng nổi: Chọn macro → Lấy thông tin tướng → chọn Danh sách tướng (tất cả, hoặc các tướng chọn: dán danh sách tên, tick tên đã lưu hoặc gõ tên) hoặc Tướng đang mở → Chạy. Với các tướng chọn, app đi một lượt từ đầu danh sách, đọc tên trên thẻ và lấy tướng khi gặp. Với Danh sách tướng, tick Tự mở game thì app đóng hẳn Liên Quân nếu còn chạy (Cài đặt → Buộc dừng), mở lại, đóng popup sự kiện và vào danh sách tướng. Thống kê tướng chụp hết Bảng Phân Bậc Tướng (2 bảng × 3 chế độ) từ mục Cộng đồng. Chiến khu chụp bảng xếp hạng người chơi của từng tướng (Đấu hạng → Chiến khu).\n\nTạm dừng: nghỉ và giữ vị trí. Tiếp tục: chạy tiếp đúng chỗ. Dừng: đóng lượt, giữ ảnh. Dấu − thu gọn bảng nhưng tác vụ vẫn chạy. Nút Ảnh ở đầu bảng mở tiến trình ảnh bên phải: xem ảnh theo thứ tự, tên như violet-1 và trạng thái lưu; bấm ảnh để xem lớn, dùng Trước/Sau hoặc vuốt để đổi nhanh; +/− hoặc chụm hai ngón để phóng to; Chép ảnh để dán sang app khác. Lịch sử chỉ có ảnh trong lượt hiện tại; Chọn → Xuất để lưu ZIP những ảnh đã chọn. Kéo tiêu đề để di chuyển; × đóng riêng bảng ảnh.\n\nẢnh được nhóm theo lượt và tên tướng đọc từ màn hình. Tên nhận dạng có thể sai; mở menu ⋮ để sửa. Chọn nhiều mục để lưu ZIP hoặc xóa cùng lúc. Lượt đã chạy tiếp sau khi tạm dừng: trong thư mục lượt, ảnh được chia theo từng lần chạy; bấm Lưu ZIP ở đầu một lần để chỉ lưu phần đó, hoặc ⋮ → Lưu ZIP theo lần chạy để chọn nhiều lần. ZIP một phần vẫn có run.json, pro-progress.json và nhật ký của lượt.\n\nDanh sách tướng được cuộn có đo bằng ảnh chụp và dừng ở cuối danh sách. Bố cục hiện hỗ trợ màn ngang 2400×1080. Hàng chiêu được đọc khi chạy: 4 hoặc 5 biểu tượng, và tướng có nút ↻ được chụp thêm các chiêu đổi ở dạng khác. Bảng nổi tự ẩn và không nhận chạm khi macro chạm vào game.\n\nGiao diện: chọn Sáng, Tối hoặc Theo hệ thống ở nút Giao diện trên đầu màn hình.\n\nAOV Collector 0.13.0"
+        val dialog = AlertDialog.Builder(this).setTitle("Hướng dẫn").setMessage(
+            "1. Bật Trợ năng cho AOV Collector.\n" +
+                "2. Mở bảng nổi, vào Liên Quân.\n" +
+                "3. Chạm dòng việc trên bảng, chọn việc rồi Chạy.\n\n" +
+                "Tạm dừng giữ chỗ đang chạy. ■ kết thúc lượt, ảnh vẫn giữ. − thu gọn bảng, việc vẫn chạy. " +
+                "Kéo bảng xuống thùng rác để đóng.\n\n" +
+                "Mỗi lượt là một mục ở trang chính. Giữ một mục để chọn nhiều, lưu ZIP hoặc xóa; ⋮ để đổi tên.\n\n" +
+                "Icon: game-icons.net (CC BY 3.0)."
         ).setPositiveButton("Đã hiểu", null)
         if (CrashLog.file(this).exists()) dialog.setNeutralButton("Nhật ký lỗi") { _, _ -> showLog("Nhật ký lỗi") }
         dialog.show()
@@ -1932,7 +1967,7 @@ class MainActivity : Activity() {
                     }
                         ?: error("Không đọc được file")
                 MacroStore.archive(this, raw)
-                message("Đã thêm macro. Mở Bảng nổi → Chọn macro → Macro đã nhập để chọn.")
+                message("Đã thêm. Chọn nó trong bảng nổi: Chọn việc → Đã nhập.")
             } catch (e: Exception) {
                 message(e.message ?: "Không nhập được macro")
             }

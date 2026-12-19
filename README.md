@@ -9,6 +9,18 @@ Thử trên điện thoại người dùng ngày 19/12/2026 (v0.13.78, bản ch�
 - **Đề cử Pro trên máy chủ thử nghiệm:** cửa sổ ghi "Hệ thống đề cử" (bản chính "Hệ thống đề xuất") và tab "Phương án cho Pro" hai dòng (bản chính "Đề cử Pro"). App nhận cả hai cách ghi. Tab Pro ở máy chủ thử nghiệm hiện đang trống.
 - Kiểm thử: `HeroGridTest.aListPutBackAtItsTopIsCountedAgainNotAStop`, `ItemReaderTest.aDragTheGameLetPassIsMadeAgain`, `ProCombosTest.theTestServersWordsAreThePopupAndItsProTab`.
 
+## v0.13.79: Giao diện mới, hộp bên cạnh bảng nổi
+
+Người dùng ngày 19/12/2026: giao diện cũ khó dùng, nhiều phần thừa; không mở phần nào đè lên bảng; ít chữ mô tả; ít màu; lo cả lúc đang chạy và các màn hình trong app. Người dùng chọn mẫu "Hộp bên cạnh bảng".
+
+- **Bảng nổi:** một màu, rộng 244 dp. Hàng trên: kéo bảng, ảnh, Cài đặt, thu gọn. Dưới là việc đang chọn (bấm để chọn việc khác), rồi nút Chạy, Dừng, Chụp.
+- **Lúc chạy:** tên tướng hay bảng đang làm, bước đang làm và ảnh vừa chụp, thanh tiến độ, "12 / 129 tướng", thời gian chạy, thời gian còn lại, số ảnh. Bảng thu gọn là vòng tròn tiến độ quanh chữ AOV.
+- **Hộp bên cạnh:** danh sách việc, form từng việc, Cài đặt, tài khoản cho lượt và Mã mời sự kiện mở trong một hộp cao bằng màn hình, đặt cạnh bảng. ‹ quay lại trang trước trong hộp, × đóng hộp. Bảng không bị che, nên nút Chạy luôn ở đó. Hộp ẩn và không nhận chạm khi macro chạm vào game, giống bảng.
+- **Form:** chọn bằng nút chia đoạn, chip và công tắc thay cho hộp thoại dài. Chân form ghi thời gian ước tính.
+- **App:** đầu trang có tên app, bánh răng Cài đặt và nút Mở bảng nổi. Cài đặt là một trang riêng. Lịch sử bớt chữ.
+- **Icon:** icon việc từ Game Icons (game-icons.net, CC BY 3.0), ghi nguồn trong Cài đặt và Hướng dẫn.
+- Kiểm thử: `PanelOverlayGeometryTest` (chỗ đặt hộp), `UiSmoke` và `QuickSettingsSmoke` đi qua hộp bên cạnh, kiểm hộp không che bảng, nút cũ của trang đã đóng không làm gì.
+
 ## v0.13.78: Chạy trên máy chủ thử nghiệm Liên Quân
 
 Người dùng hỏi ngày 19/12/2026: máy chủ thử nghiệm cùng tiếng Việt thì app chạy được không. Điện thoại của người dùng có bản thử nghiệm là app riêng, tên gói `com.garena.game.kgvntest` (1.65.14.1), bên cạnh bản chính thức `com.garena.game.kgvn` (1.64.1.14). Trước bản này app chỉ mở và chạm vào bản chính thức.
