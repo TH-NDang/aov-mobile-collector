@@ -294,8 +294,14 @@ internal class SideSheet(
         p.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             (if (top.input) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or
             (if (hidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+        // A page without a text field never moves for a keyboard: Android would push a box with a scroll view up above
+        // it, onto the panel (seen with a keyboard left up on a phone held upright).
         p.softInputMode =
-            if (top.input) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+            if (top.input) {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            }
         measure(p)
         params = p
         root.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
