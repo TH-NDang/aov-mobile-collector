@@ -90,12 +90,18 @@ internal object QuickSettingsSmoke {
             clickDescription("Mở cài đặt nhanh")
             waitFor("Gear did not open settings") { settingsShown() && box().filterIsInstance<Switch>().size == 3 }
             // The box is placed in a frame or two, also when Android first pushes it and it is made shorter.
-            waitFor("Settings box did not settle beside the panel") {
-                main(test) {
-                    val shown = boxView()
-                    val panel = service.panelView
-                    shown != null && panel != null && shown.width > 0 && !Rect.intersects(bounds(panel), bounds(shown))
+            var seen = ""
+            try {
+                waitFor("Settings box did not settle beside the panel") {
+                    main(test) {
+                        val shown = boxView()
+                        val panel = service.panelView
+                        seen = "panel ${panel?.let(::bounds)} box ${shown?.let(::bounds)}; ${sheet()?.placement}"
+                        shown != null && panel != null && shown.width > 0 && !Rect.intersects(bounds(panel), bounds(shown))
+                    }
                 }
+            } catch (e: IllegalStateException) {
+                throw IllegalStateException("${e.message}: $seen", e)
             }
         }
 

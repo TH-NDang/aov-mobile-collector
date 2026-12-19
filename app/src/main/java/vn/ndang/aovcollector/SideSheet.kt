@@ -334,7 +334,7 @@ internal class SideSheet(
         val xy = IntArray(2)
         root.getLocationOnScreen(xy)
         val lack = top + p.y - xy[1]
-        if (lack > dp(2) && p.height - lack >= dp(LEAST_DP) / 2) {
+        if (lack > dp(2) && p.height - lack >= dp(PUSHED_LEAST_DP)) {
             p.height -= lack
             update(root, p)
         }
@@ -345,5 +345,8 @@ internal class SideSheet(
         const val LEAST_DP = 280
         const val GAP_DP = 8
         const val MARGIN_DP = 8
+
+        /** A box shortened above a keyboard still shows its head and a row; its body scrolls. */
+        const val PUSHED_LEAST_DP = 96
     }
 }
