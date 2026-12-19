@@ -57,6 +57,19 @@ object RunTimes {
     }
 
     /**
+     * Seconds still to go that count down while a block (a hero, a table) is going: the pace comes from the blocks done
+     * ([spentAtDone] = seconds spent when the last one ended), and the time on the block going now ([spentNow] past it)
+     * comes off, never below the blocks after it. So the time left only goes up when a block ends slower than the pace.
+     */
+    fun countdown(left: Int, done: Int, spentAtDone: Double, spentNow: Double, kept: Double?): Double? {
+        val whole = remaining(left, done, spentAtDone, kept) ?: return null
+        if (left <= 0) return 0.0
+        val pace = whole / left
+        val going = (spentNow - spentAtDone).coerceAtLeast(0.0)
+        return maxOf(whole - going, (left - 1) * pace)
+    }
+
+    /**
      * Seconds left for [left] more units when this run took [spent] seconds for [done]: the [kept] pace of earlier
      * clean runs at first, then more and more this run's own, all of it after ten units. Null with neither.
      */

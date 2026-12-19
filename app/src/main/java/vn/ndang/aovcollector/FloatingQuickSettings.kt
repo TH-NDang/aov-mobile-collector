@@ -1,111 +1,112 @@
 package vn.ndang.aovcollector
 
 import android.content.Context
-import android.view.View
-import android.widget.CheckBox
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.ScrollView
 
-/** Settings live inside the bounded, non-focusable panel, never a full-screen touch interceptor. */
+/**
+ * "Cài đặt" in the box beside the floating panel ([SideSheet]): which Liên Quân, the way into the game, the photos of
+ * that way, the touch marks; then pages of their own for the accounts, the step editor and the app. Never a
+ * full-screen touch interceptor, and the panel stays where it is.
+ */
 internal object FloatingQuickSettings {
-    fun create(
-        context: Context,
-        smartLobby: Boolean,
-        gestureDebug: Boolean,
-        entryEditable: Boolean,
-        accountStatus: String,
-        variant: GameVariant,
-        onVariant: (GameVariant) -> Unit,
-        onSmartLobby: (Boolean) -> Unit,
-        onGestureDebug: (Boolean) -> Unit,
-        onManageAccounts: () -> Unit,
-        onClose: () -> Unit
-    ): View {
-        val body = Ui.stack(context).apply {
-            setPadding(Ui.dp(context, 4), 0, Ui.dp(context, 4), Ui.dp(context, 4))
+    const val TITLE = "Cài đặt"
+
+    class Values(
+        val variant: GameVariant,
+        val smartLobby: Boolean,
+        val traceEntry: Boolean,
+        val gestureDebug: Boolean,
+        val accounts: Int,
+        /** False while a run goes or waits part way ([entryEditable]): the way into the game stays as it began. */
+        val entryEditable: Boolean
+    )
+
+    interface Actions {
+        /** False when the change is refused; the choice goes back. */
+        fun variant(chosen: GameVariant): Boolean
+
+        fun smartLobby(on: Boolean): Boolean
+
+        fun traceEntry(on: Boolean)
+
+        fun gestureDebug(on: Boolean)
+
+        fun accounts()
+
+        fun calibrate()
+
+        fun openApp()
+
+        fun closePanel()
+    }
+
+    fun page(context: Context, values: Values, actions: Actions): SideSheet.Page = Ui.overGame {
+        val body = Ui.stack(context)
+        body.addView(Ui.section(context, "Bản game").apply { setPadding(0, Ui.dp(context, 2), 0, Ui.dp(context, 6)) })
+        val builds = GameVariant.values().toList()
+        var shown = builds.indexOf(values.variant)
+        lateinit var group: android.widget.RadioGroup
+
+        // A widget of a page no longer shown (closed, or made again after a change) does nothing.
+        fun live() = body.isAttachedToWindow
+        group = Ui.segmented(context, builds.map { if (it == GameVariant.TEST) "Thử nghiệm" else "Chính thức" }, shown) { i ->
+            if (i == shown) return@segmented
+            if (live() && actions.variant(builds[i])) shown = i else group.post { Ui.segment(group, shown) }
         }
-        body.addView(Ui.text(context, "Cài đặt nhanh", 16f, Ui.ink, true))
-        body.addView(Ui.text(context, accountStatus, 12f, Ui.muted))
-        // Which Liên Quân the next run drives; fixed while a run is going or paused, like the way into the game.
-        body.addView(Ui.text(context, "Bản game", 13f, Ui.ink, true))
-        val builds = RadioGroup(context).apply { orientation = RadioGroup.VERTICAL }
-        GameVariant.values().forEach { v ->
-            builds.addView(
-                RadioButton(context).apply {
-                    id = View.generateViewId()
-                    text = v.label
-                    textSize = 13f
-                    minHeight = Ui.dp(context, 48)
-                    isChecked = v == variant
-                    isEnabled = entryEditable
-                    contentDescription = "Bản game: ${v.label}"
-                    setOnCheckedChangeListener { _, checked -> if (checked && v != variant) onVariant(v) }
-                }
-            )
+        for (i in 0 until group.childCount) {
+            group.getChildAt(i).apply {
+                isEnabled = values.entryEditable
+                contentDescription = "Bản game: ${builds[i].label}"
+            }
         }
-        body.addView(builds)
+        body.addView(group, LinearLayout.LayoutParams(-1, -2))
+        body.addView(Ui.section(context, "Vào game"))
+        lateinit var smart: android.widget.Switch
+        var smartShown = values.smartLobby
+        smart = Ui.toggle(context, "Nhận diện sảnh", smartShown) { on ->
+            // Putting a refused change back calls here again with the value shown: nothing more to do.
+            if (on == smartShown) return@toggle
+            if (live() && actions.smartLobby(on)) smartShown = on else smart.post { smart.isChecked = smartShown }
+        }.apply {
+            isEnabled = values.entryEditable
+            contentDescription = "Nhận diện sảnh đang mở; vẫn kiểm tra UID đã cấu hình"
+        }
+        body.addView(smart, LinearLayout.LayoutParams(-1, -2))
         body.addView(
-            Ui.text(
-                context,
-                if (variant == GameVariant.TEST) {
-                    "Máy chủ thử nghiệm là app riêng với tài khoản riêng: thêm tài khoản thử nghiệm trong Tài khoản. Sự kiện mã mời chỉ chạy trên bản chính thức."
-                } else {
-                    "Máy chủ thử nghiệm cần cài app Liên Quân thử nghiệm và tài khoản của nó."
-                },
-                12f,
-                Ui.muted
-            )
-        )
-        body.addView(
-            CheckBox(context).apply {
-                text = "Nhận diện sảnh đang mở"
-                textSize = 13f
-                minHeight = Ui.dp(context, 48)
-                isChecked = smartLobby
-                isEnabled = entryEditable
-                contentDescription = "Nhận diện sảnh đang mở; vẫn kiểm tra UID đã cấu hình"
-                setOnCheckedChangeListener { _, checked -> onSmartLobby(checked) }
-            }
-        )
-        body.addView(
-            Ui.text(
-                context,
-                if (entryEditable) {
-                    "Áp dụng chung từ lượt mới; không bỏ qua kiểm tra UID đã cấu hình."
-                } else {
-                    "Dừng hoặc hoàn tất lượt hiện tại trước khi đổi cách vào game."
-                },
-                12f,
-                Ui.muted
-            )
-        )
-        body.addView(
-            CheckBox(context).apply {
-                text = "Hiện điểm chạm và đường vuốt"
-                textSize = 13f
-                minHeight = Ui.dp(context, 48)
-                isChecked = gestureDebug
-                setOnCheckedChangeListener { _, checked -> onGestureDebug(checked) }
-            }
-        )
-        body.addView(
-            Ui.text(context, "Ảnh theo dõi vào game giữ theo cấu hình macro. Không thay đổi tài khoản hoặc UID tại đây.", 12f, Ui.muted)
-        )
-        body.addView(
-            Ui.button(context, "Tài khoản", action = onManageAccounts).apply {
-                isEnabled = entryEditable
-                contentDescription = "Quản lý tài khoản; chỉ mở khi không còn lượt đang chạy hoặc tạm dừng"
+            Ui.toggle(context, "Lưu ảnh lúc vào game", values.traceEntry) {
+                if (live()) actions.traceEntry(it)
             },
-            LinearLayout.LayoutParams(-1, Ui.dp(context, 48))
+            LinearLayout.LayoutParams(-1, -2)
         )
-        body.addView(Ui.button(context, "Đóng cài đặt", action = onClose), LinearLayout.LayoutParams(-1, Ui.dp(context, 48)))
-        return ScrollView(context).apply {
-            isFillViewport = false
-            addView(body)
-            background = Ui.shape(Ui.surface, Ui.dp(context, 12), Ui.border)
-        }
+        body.addView(
+            Ui.toggle(context, "Hiện điểm chạm", values.gestureDebug) {
+                if (live()) actions.gestureDebug(it)
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        body.addView(
+            Ui.divider(context).apply {
+                (layoutParams as LinearLayout.LayoutParams).setMargins(0, Ui.dp(context, 8), 0, Ui.dp(context, 4))
+            }
+        )
+        body.addView(
+            Ui.navRow(
+                context,
+                "Tài khoản",
+                values.accounts.takeIf {
+                    it > 0
+                }?.toString(),
+                R.drawable.ic_panel_account
+            ) { if (live()) actions.accounts() }.apply {
+                isEnabled = values.entryEditable
+                alpha = if (values.entryEditable) 1f else .45f
+                contentDescription = "Quản lý tài khoản"
+            }
+        )
+        body.addView(Ui.navRow(context, "Chỉnh từng bước", icon = R.drawable.ic_panel_edit) { if (live()) actions.calibrate() })
+        body.addView(Ui.navRow(context, "Mở app", icon = R.drawable.ic_panel_home) { if (live()) actions.openApp() })
+        body.addView(Ui.navRow(context, "Đóng bảng nổi", icon = R.drawable.ic_panel_close) { if (live()) actions.closePanel() })
+        SideSheet.Page(TITLE, body)
     }
 
     /** Entry policy changes must never reinterpret a paused run or race an in-flight gesture/save. */

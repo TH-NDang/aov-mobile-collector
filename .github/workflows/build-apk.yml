@@ -128,6 +128,8 @@ jobs:
             adb exec-out run-as vn.ndang.aovcollector tar -C files/smoke -cf - . > ui-smoke.tar
             tar -xf ui-smoke.tar -C ui-smoke
             adb logcat -d -s AndroidRuntime > ui-smoke/crash-log.txt
+            # Artifacts are not always reachable: print the crash itself in the log too.
+            adb logcat -d -b crash | tail -n 120 || true
             cat ui-smoke/accessibility.txt
             grep -q SMOKE_OK smoke-result.txt
       - uses: actions/upload-artifact@v7

@@ -1,3 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3,13 L7,13 L7,21 L3,21 Z M10,8 L14,8 L14,21 L10,21 Z M17,3 L21,3 L21,21 L17,21 Z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Game Icons (game-icons.net), CC BY 3.0: "podium-winner" by Delapouite -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 256 25 c -11.594 0 -23 12.8 -23 31 s 11.406 31 23 31 s 23 -12.8 23 -31 s -11.406 -31 -23 -31 m -103.951 2.975 l -16.098 8.05 c 15.092 30.185 51.37 56.81 82.188 74.442 L 232.334 295 H 247 V 192 h 18 v 103 h 14.666 l 14.195 -184.533 c 30.818 -17.632 67.096 -44.257 82.188 -74.442 l -16.098 -8.05 c -19.91 29.9 -44.891 49.148 -71.334 57.77 C 281.311 97.28 269.75 105 256 105 s -25.31 -7.72 -32.617 -19.256 c -26.443 -8.62 -51.424 -27.87 -71.334 -57.77 z M 169 313 v 96 H 25 v 78 h 462 v -30 H 343 V 313 z" />
 </vector>

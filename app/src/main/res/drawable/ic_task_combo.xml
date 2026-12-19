@@ -1,3 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3,4 L9,4 L9,10 L3,10 Z M15,14 L21,14 L21,20 L15,20 Z M12,5 L18,5 L18,10 L21,10 L17,14 L13,10 L16,10 L16,7 L12,7 Z M12,19 L6,19 L6,14 L3,14 L7,10 L11,14 L8,14 L8,17 L12,17 Z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Game Icons (game-icons.net), CC BY 3.0: "anvil-impact" by Lorc -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 413.375 69.906 L 336.937 191.47 l -8.25 -32.69 l -30.218 88.97 l 62.655 -29.375 l .22 29.438 l 127.03 -50.938 l -70.813 -1.97 l 47.782 -68.686 l -73.47 39.25 l 21.5 -95.564 z M 210.22 102.094 l -32 14.406 l 16.874 55.656 l -177.813 80.03 l 12.564 27.876 L 207.656 200 l 30.406 49.47 l 49.313 -22.19 l -21.344 -70.343 l -55.81 -54.843 z M 197.593 266.78 v 20.345 h -88.906 c 15.994 38.807 51.225 65.43 88.906 74.28 v 32.97 h 58.562 c -12.118 30.528 -33.505 55.684 -58.47 77.594 H 172.22 v 18.686 h 284.34 V 471.97 h -27.406 c -28.734 -21.895 -50.055 -47.018 -61.625 -77.595 h 63.658 v -29.188 c 19.748 -6.995 39.5 -19.51 59.25 -36.687 c -19.812 -17.523 -39.23 -27.25 -59.25 -31.938 v -29.78 H 197.594 z" />
 </vector>
