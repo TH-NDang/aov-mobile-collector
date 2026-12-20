@@ -6,18 +6,28 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.view.*
-import android.widget.*
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Toast
 import java.io.File
 import java.util.concurrent.Executor
 
-/** Reads a larger image independently of the thumbnail, with a bounded decode and stale-load guard. */
+/** A photo of the run on the whole screen, read apart from its thumbnail, with a bounded decode and stale-load guard. */
 class CaptureImagePreview(private val c: Context, private val worker: Executor, private val swallowed: () -> Unit) {
     private val wm = c.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var frame: LinearLayout? = null
+    private var frame: FrameLayout? = null
     internal val view: View? get() = frame
     private var params: WindowManager.LayoutParams? = null
     private var image: ZoomImage? = null
@@ -34,109 +44,150 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
         if (position >= 0) showAt(position)
     }
 
-    private fun showAt(position: Int) {
+    private fun showAt(position: Int) = Ui.overGame { build(position) }
+
+    /**
+     * The photo fills the screen; over its top a bar with ×, which photo of how many, −, + and copy, and ‹ › at its
+     * sides. A tap on the photo hides the bars and brings them back.
+     */
+    private fun build(position: Int) {
         if (position !in gallery.indices) return
         closeWindow()
         val request = ++token
         val entry = gallery[position]
-        val box = object : LinearLayout(c) {
+        val box = object : FrameLayout(c) {
             override fun dispatchTouchEvent(e: MotionEvent): Boolean {
                 if (!hidden) return super.dispatchTouchEvent(e)
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) swallowed()
                 return true
             }
         }.apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.rgb(12, 15, 24))
+            setBackgroundColor(Ui.media)
             contentDescription = "Khung xem ảnh lớn"
         }
-        val header = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(
-            Ui.text(c, "${position + 1}/${gallery.size} · ${entry.name}", 13f, Color.WHITE, true).apply {
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
         val zoom = ZoomImage(c) { direction -> showAt(position + direction) }.apply { contentDescription = "Ảnh lớn số ${entry.order}" }
-
-        fun button(text: String, label: String, action: () -> Unit) {
-            header.addView(
-                Ui.button(c, text, action = action).apply {
-                    contentDescription = label
-                    textSize = 14f
-                    setTextColor(Color.WHITE)
-                    background = Ui.shape(Color.rgb(47, 52, 74), dp(10))
-                    setPadding(dp(8), 0, dp(8), 0)
-                },
-                LinearLayout.LayoutParams(if (text == "Đóng") dp(64) else dp(42), dp(42)).apply { leftMargin = dp(5) }
+        box.addView(zoom, FrameLayout.LayoutParams(-1, -1))
+        val message = Ui.text(c, "Đang mở ảnh…", 13f, Ui.muted).apply { gravity = Gravity.CENTER }
+        box.addView(message, FrameLayout.LayoutParams(-1, -1))
+        // A dark wash over the photo's top edge, so the bar's words read on any picture.
+        val scrim = View(c).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(235, 0, 0, 0), Color.argb(170, 0, 0, 0), Color.TRANSPARENT)
             )
         }
-        button("−", "Thu nhỏ ảnh") { zoom.changeZoom(1 / 1.5f) }
-        button("+", "Phóng to ảnh") { zoom.changeZoom(1.5f) }
-        button("Đóng", "Đóng ảnh lớn") { close() }
-        box.addView(header)
-        val message = Ui.text(c, "Đang mở ảnh…", 11f, Color.LTGRAY)
-        box.addView(message)
-        box.addView(zoom, LinearLayout.LayoutParams(-1, 0, 1f))
-        val actions = LinearLayout(c)
-
-        fun action(text: String, label: String, enabled: Boolean = true, click: () -> Unit): Button {
-            val b = Ui.button(c, text, action = click).apply {
-                contentDescription = label
-                isEnabled = enabled
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                background = Ui.shape(Color.rgb(47, 52, 74), dp(10))
+        box.addView(scrim, FrameLayout.LayoutParams(-1, dp(112), Gravity.TOP))
+        // The buttons keep clear of the camera cutout and the bars; the photo and the wash go under them.
+        val controls = FrameLayout(c)
+        box.addView(controls, FrameLayout.LayoutParams(-1, -1))
+        box.setOnApplyWindowInsetsListener { _, insets ->
+            val keep = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            controls.setPadding(keep.left, keep.top, keep.right, keep.bottom)
+            insets
+        }
+        val bars = arrayListOf<View>(scrim)
+        val top = LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(8), dp(4))
+        }
+        top.addView(Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng ảnh lớn") { close() }, LinearLayout.LayoutParams(dp(60), dp(48)))
+        val place = Ui.stack(c).apply { setPadding(dp(4), 0, dp(8), 0) }
+        place.addView(
+            Ui.text(c, "${position + 1} / ${gallery.size}", 15f, Color.WHITE, true).apply {
+                setPadding(0, 0, 0, 0)
+                setShadowLayer(dp(3).toFloat(), 0f, 1f, Color.BLACK)
             }
-            actions.addView(
-                b,
-                LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                    topMargin = dp(6)
-                    if (actions.childCount > 0) leftMargin = dp(5)
-                }
-            )
-            return b
-        }
-        action("‹ Trước", "Ảnh trước", position > 0) { showAt(position - 1) }
-        action("Sau ›", "Ảnh sau", position + 1 < gallery.size) { showAt(position + 1) }
-        lateinit var copy: Button
-        copy = action("Chép ảnh", "Sao chép ảnh") {
+        )
+        place.addView(
+            Ui.text(c, entry.name + "  " + CaptureHistory.description(entry.path), 13f, Color.rgb(214, 215, 219)).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, 0, 0, 0)
+                setShadowLayer(dp(3).toFloat(), 0f, 1f, Color.BLACK)
+            }
+        )
+        top.addView(place, LinearLayout.LayoutParams(0, -2, 1f))
+
+        fun tool(icon: Int, label: String, action: () -> Unit) =
+            Ui.iconButton(c, icon, label, action = action).also { top.addView(it, LinearLayout.LayoutParams(dp(48), dp(48))) }
+        tool(R.drawable.ic_panel_zoom_out, "Thu nhỏ ảnh") { zoom.changeZoom(1 / 1.5f) }
+        tool(R.drawable.ic_panel_zoom_in, "Phóng to ảnh") { zoom.changeZoom(1.5f) }
+        lateinit var copy: View
+        copy = tool(R.drawable.ic_panel_copy, "Sao chép ảnh") {
             copy.isEnabled = false
+            copy.alpha = .4f
             worker.execute {
                 try {
                     val uri = CaptureActions.clipboardSnapshot(c, entry)
                     main.post {
                         try {
                             CaptureActions.setClipboard(c, entry.name, uri)
-                            Toast.makeText(c, "Đã sao chép ${entry.name}; có thể dán sang app khác", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(c, "Đã chép ${entry.name}", Toast.LENGTH_SHORT).show()
                         } catch (
                             _: Exception
                         ) {
                             Toast.makeText(c, "Không đặt được ảnh vào bộ nhớ tạm", Toast.LENGTH_SHORT).show()
                         }
                         copy.isEnabled = true
+                        copy.alpha = 1f
                     }
                 } catch (
                     _: Exception
                 ) {
                     main.post {
                         copy.isEnabled = true
-                        Toast.makeText(c, "Không sao chép được ảnh; kiểm tra file còn lưu", Toast.LENGTH_SHORT).show()
+                        copy.alpha = 1f
+                        Toast.makeText(c, "Không chép được ảnh; file có thể đã bị xóa", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
-        box.addView(actions)
-        // MATCH_PARENT uses the usable display area, including landscape navigation-bar insets.
+        controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        bars += top
+
+        fun side(icon: Int, label: String, to: Int, gravity: Int) {
+            val b = Ui.iconButton(c, icon, label) { showAt(to) }.apply {
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)),
+                    Ui.shape(Color.argb(150, 0, 0, 0), dp(24)),
+                    null
+                )
+                visibility = if (to in gallery.indices) View.VISIBLE else View.INVISIBLE
+            }
+            controls.addView(
+                b,
+                FrameLayout.LayoutParams(dp(48), dp(48), gravity or Gravity.CENTER_VERTICAL).apply {
+                    setMargins(dp(10), 0, dp(10), 0)
+                }
+            )
+            bars += b
+        }
+        side(R.drawable.ic_panel_back, "Ảnh trước", position - 1, Gravity.START)
+        side(R.drawable.ic_panel_next, "Ảnh sau", position + 1, Gravity.END)
+        zoom.setOnClickListener {
+            val show = top.visibility != View.VISIBLE
+            bars.forEach { bar ->
+                bar.visibility = when {
+                    !show -> View.INVISIBLE
+                    bar === top || bar === scrim -> View.VISIBLE
+                    bar.contentDescription == "Ảnh trước" -> if (position > 0) View.VISIBLE else View.INVISIBLE
+                    else -> if (position + 1 < gallery.size) View.VISIBLE else View.INVISIBLE
+                }
+            }
+        }
+        // The whole screen, the camera cutout and the bars' places too, so no game shows at an edge (seen on a phone
+        // held sideways: the strip by the camera stayed open).
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
         wm.addView(box, p)
         frame = box
         params = p
@@ -164,10 +215,10 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
                 if (request != token || frame !== box) {
                     loaded?.recycle()
                 } else if (loaded == null) {
-                    message.text = "Không mở được ảnh. File có thể đã bị xóa hoặc không còn đọc được."
+                    message.text = "Không mở được ảnh. File có thể đã bị xóa."
                 } else {
                     zoom.show(loaded)
-                    message.text = "${loaded.width} × ${loaded.height} · Chụm hai ngón hoặc dùng +/− để phóng to · Kéo để xem"
+                    message.visibility = View.GONE
                 }
             }
         }
@@ -243,7 +294,8 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
                     return true
                 }
 
-                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // Not on the first tap of a double tap, which zooms.
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                     performClick()
                     return true
                 }

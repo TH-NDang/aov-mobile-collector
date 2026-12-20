@@ -159,31 +159,11 @@ internal class SideSheet(
 
     /** Sets the box's place and size from the panel's; false when nothing changed. */
     private fun measure(p: WindowManager.LayoutParams): Boolean {
-        val metrics = wm.currentWindowMetrics
-        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-        val width = maxOf(1, metrics.bounds.width() - insets.left - insets.right)
-        val height = maxOf(1, metrics.bounds.height() - insets.top - insets.bottom)
-        val panel = anchor() ?: android.graphics.Rect()
-        val target = PanelOverlayGeometry.sheet(
-            width,
-            height,
-            panel.left,
-            panel.top,
-            panel.width(),
-            panel.height(),
-            dp(PREFERRED_DP),
-            dp(LEAST_DP),
-            dp(GAP_DP),
-            dp(MARGIN_DP)
-        )
+        val target = beside(context, anchor())
+        val (width, height) = safeArea(context)
         val shownPanel = anchor()?.toShortString() ?: "none"
         placement = "safe ${width}x$height panel $shownPanel box ${target.x},${target.y} ${target.width}x${target.height}"
-        val changed = p.x != target.x || p.y != target.y || p.width != target.width || p.height != target.height
-        p.x = target.x
-        p.y = target.y
-        p.width = target.width
-        p.height = target.height
-        return changed
+        return put(p, target)
     }
 
     private fun render() = Ui.overGame { build() }
@@ -330,14 +310,7 @@ internal class SideSheet(
     private fun fitPushed(root: View) {
         val p = params ?: return
         if (window !== root || !root.isAttachedToWindow) return
-        val top = frameTop() ?: return
-        val xy = IntArray(2)
-        root.getLocationOnScreen(xy)
-        val lack = top + p.y - xy[1]
-        if (lack > dp(2) && p.height - lack >= dp(PUSHED_LEAST_DP)) {
-            p.height -= lack
-            update(root, p)
-        }
+        if (shortenPushed(context, root, p, frameTop() ?: return)) update(root, p)
     }
 
     companion object {
@@ -348,5 +321,58 @@ internal class SideSheet(
 
         /** A box shortened above a keyboard still shows its head and a row; its body scrolls. */
         const val PUSHED_LEAST_DP = 96
+
+        /** The screen less its bars and cutout: the space the panel's window, and a box's, is placed in. */
+        fun safeArea(context: Context): Pair<Int, Int> {
+            val metrics = context.getSystemService(WindowManager::class.java).currentWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            return maxOf(1, metrics.bounds.width() - insets.left - insets.right) to
+                maxOf(1, metrics.bounds.height() - insets.top - insets.bottom)
+        }
+
+        /** Where a box goes beside [panel] (the panel's window; null when it is not shown): [PanelOverlayGeometry.sheet]. */
+        fun beside(context: Context, panel: android.graphics.Rect?): PanelOverlayGeometry.Target {
+            val (width, height) = safeArea(context)
+            val shown = panel ?: android.graphics.Rect()
+
+            fun dp(n: Int) = Ui.dp(context, n)
+            return PanelOverlayGeometry.sheet(
+                width,
+                height,
+                shown.left,
+                shown.top,
+                shown.width(),
+                shown.height(),
+                dp(PREFERRED_DP),
+                dp(LEAST_DP),
+                dp(GAP_DP),
+                dp(MARGIN_DP)
+            )
+        }
+
+        /** Puts the window [p] at [target]; false when it was there already. */
+        fun put(p: WindowManager.LayoutParams, target: PanelOverlayGeometry.Target): Boolean {
+            val changed = p.x != target.x || p.y != target.y || p.width != target.width || p.height != target.height
+            p.x = target.x
+            p.y = target.y
+            p.width = target.width
+            p.height = target.height
+            return changed
+        }
+
+        /**
+         * Shortens the box [root] placed by [p] by as much as Android pushed it up (see [fitPushed]); [frameTop] is
+         * where y = 0 of the panel's window is on the screen. True when [p] changed.
+         */
+        fun shortenPushed(context: Context, root: View, p: WindowManager.LayoutParams, frameTop: Int): Boolean {
+            val xy = IntArray(2)
+            root.getLocationOnScreen(xy)
+            val lack = frameTop + p.y - xy[1]
+            if (lack <= Ui.dp(context, 2) || p.height - lack < Ui.dp(context, PUSHED_LEAST_DP)) return false
+            p.height -= lack
+            return true
+        }
     }
 }

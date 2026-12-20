@@ -191,7 +191,7 @@ internal object QuickSettingsSmoke {
                 val closeControl = children.single { it.contentDescription?.toString() == "Đóng tiến trình ảnh" }
                 val status = children.filterIsInstance<android.widget.TextView>()
                     .single { it.contentDescription?.toString() == "Trạng thái tiến trình ảnh" }
-                check(status.minLines == 5 && status.maxLines == 5) { "Progress status can resize during polling" }
+                check(status.minLines == 2 && status.maxLines == 2) { "Progress status can resize during polling" }
                 val minimum = (48 * service.resources.displayMetrics.density).toInt()
                 check(closeControl.width >= minimum && closeControl.height >= minimum)
                 check(closeControl.background is android.graphics.drawable.RippleDrawable)

@@ -1932,12 +1932,13 @@ class UiSmoke : Instrumentation() {
             snap("04d-large-image-preview")
             previewAction("Thu nhỏ ảnh")
             waitFor("Image did not zoom out") { previewImage()?.stateDescription?.toString() == "Phóng to 100%" }
-            previewAction("Ảnh sau")
-            waitFor("Next image did not load") {
+            // The box shows the newest photo first, and the large view steps in that order: ‹ goes to the newer one.
+            previewAction("Ảnh trước")
+            waitFor("Newer image did not load") {
                 nodes().any { it.findAccessibilityNodeInfosByText("Ảnh lớn số ${secondRow.order}").isNotEmpty() }
             }
-            previewAction("Ảnh trước")
-            waitFor("Previous image did not return") { previewImage()?.stateDescription?.toString() == "Phóng to 100%" }
+            previewAction("Ảnh sau")
+            waitFor("Older image did not return") { previewImage()?.stateDescription?.toString() == "Phóng to 100%" }
             previewAction("Sao chép ảnh")
             var clipboardURI: android.net.Uri? = null
             waitFor("Image was not placed on clipboard") {
@@ -2415,26 +2416,42 @@ class UiSmoke : Instrumentation() {
                 }.isNotEmpty()
             )
             snap("13-after-run-settings")
-            click("Tự lưu kết quả lên Drive sau khi hoàn tất lượt")
+            val autoSave = "Tự lưu kết quả lên Drive sau khi hoàn tất lượt"
+            click(autoSave)
             val zipButton = "Chọn ZIP đích trên Google Drive"
-            nodes().flatMap { it.findAccessibilityNodeInfosByText(zipButton) }.first { it.text?.toString() == zipButton }
-                .performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+
+            fun zipNode() = nodes().flatMap { it.findAccessibilityNodeInfosByText(zipButton) }.firstOrNull {
+                it.text?.toString() ==
+                    zipButton
+            }
+            waitFor("Missing $zipButton") { zipNode() != null }
+            zipNode()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             waitForIdleSync()
             SystemClock.sleep(300)
             click(zipButton)
             check(!AfterRun.config(targetContext).enabled) { "Picking a location applied an unsaved automation setting" }
 
-            fun afterSettingsVisible() = nodes().flatMap { it.findAccessibilityNodeInfosByText("Sau khi hoàn tất") }
-                .any { it.isVisibleToUser }
-            repeat(3) {
+            // The dialog itself, not the settings page under it: that page has a "Sau khi hoàn tất" row too, and a Back
+            // pressed once the picker had gone closed the dialog the app opens again (main went red on "Missing Đóng").
+            fun afterSettingsVisible() = nodes().flatMap { it.findAccessibilityNodeInfosByText(autoSave) }.any { it.isVisibleToUser }
+
+            fun pickerInFront() = automation.rootInActiveWindow?.packageName?.toString()?.contains("documentsui") == true
+            repeat(8) {
                 if (!afterSettingsVisible()) {
-                    automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                    if (pickerInFront()) {
+                        automation.performGlobalAction(
+                            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+                        )
+                    }
                     waitForIdleSync()
                     SystemClock.sleep(450)
                 }
             }
             waitFor("Drive picker cancellation did not return to settings") { afterSettingsVisible() }
             check(!AfterRun.config(targetContext).enabled) { "Cancelling the Drive picker enabled automation" }
+            waitFor("Missing Đóng of the after-run dialog") {
+                nodes().flatMap { it.findAccessibilityNodeInfosByText("Đóng") }.any { it.text?.toString()?.equals("Đóng", true) == true }
+            }
             click("Đóng")
             targetContext.getSharedPreferences("ui", 0).edit().remove("theme").commit()
             result.putString(

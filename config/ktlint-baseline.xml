@@ -6,14 +6,6 @@
     <file name="app/src/main/java/vn/ndang/aovcollector/AfterRunSettings.kt">
         <error line="134" column="141" source="standard:max-line-length" />
     </file>
-    <file name="app/src/main/java/vn/ndang/aovcollector/CaptureImagePreview.kt">
-        <error line="11" column="1" source="standard:no-wildcard-imports" />
-        <error line="12" column="1" source="standard:no-wildcard-imports" />
-    </file>
-    <file name="app/src/main/java/vn/ndang/aovcollector/CaptureProgressPanel.kt">
-        <error line="10" column="1" source="standard:no-wildcard-imports" />
-        <error line="11" column="1" source="standard:no-wildcard-imports" />
-    </file>
     <file name="app/src/main/java/vn/ndang/aovcollector/CollectorService.kt">
         <error line="15" column="1" source="standard:no-wildcard-imports" />
         <error line="17" column="1" source="standard:no-wildcard-imports" />
