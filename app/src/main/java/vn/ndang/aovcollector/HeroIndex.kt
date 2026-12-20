@@ -132,7 +132,8 @@ object HeroFinder {
      */
     const val DRIFT = .15
 
-    private val labels = setOf("chua-co", "chua-ro-ten")
+    /** Lines on the cards that are not names: "Chưa có"; "Belum Punya" in the Indonesian game. */
+    private val labels = setOf("chua-co", "chua-ro-ten", "belum-punya")
 
     /**
      * Two names are the same with their letters equal, or one letter off in names of five letters or more that begin

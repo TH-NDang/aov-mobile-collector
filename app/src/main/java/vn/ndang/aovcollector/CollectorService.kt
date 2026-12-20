@@ -879,12 +879,10 @@ class CollectorService : AccessibilityService() {
 
     private fun appName(p: String) = when (p) {
         packageName -> "AOV Collector"
-        GameVariant.OFFICIAL.packageName -> "Liên Quân chính thức"
-        GameVariant.TEST.packageName -> "Liên Quân máy chủ thử nghiệm"
-        else -> p
+        else -> GameVariant.values().firstOrNull { it.packageName == p }?.appName ?: p
     }
 
-    private fun gameName() = if (variant == GameVariant.TEST) "Liên Quân máy chủ thử nghiệm" else "Liên Quân"
+    private fun gameName() = if (variant == GameVariant.OFFICIAL) "Liên Quân" else variant.appName
 
     /** Appends to the run's events.txt, so pauses and failures can be explained after the run. */
     private fun note(text: String) {
@@ -1692,7 +1690,7 @@ class CollectorService : AccessibilityService() {
      * or a saved one (its UID is checked; a wrong one is logged out). The last choice comes first.
      */
     private fun chooseRunAccount() = Ui.overGame {
-        val all = Accounts.list(this)
+        val all = if (variant.savedAccounts) Accounts.list(this) else emptyList()
         val ids = listOf(Accounts.CURRENT) + all.map { it.id }
         val captions = listOf("Đang vào game · không kiểm tra") + all.map { it.caption }
         val last = uiPrefs.getString(LAST_RUN_ACCOUNT, null)
@@ -4102,8 +4100,8 @@ class CollectorService : AccessibilityService() {
         upgradeBuiltIn()
         try {
             val m = readMacro()
-            if (!GameVariant.allows(variant, m.json.optString("collectionMode"))) {
-                status("Sự kiện mã mời chỉ chạy trên Liên Quân chính thức. Đổi Bản game trong Cài đặt nhanh.")
+            GameVariant.refusal(variant, m.json.optString("collectionMode"), m.json.optBoolean("skins"))?.let {
+                status(it)
                 return
             }
             val same = prefs.getString("hash", "") == m.hash
@@ -4143,6 +4141,10 @@ class CollectorService : AccessibilityService() {
                 }
                 if (pinned == null) {
                     chooseRunAccount()
+                    return
+                }
+                if (pinned != Accounts.CURRENT && !variant.savedAccounts) {
+                    status("Bản ${variant.label} chỉ chạy với tài khoản đang vào game. Bấm Dừng → Tạo lượt mới.")
                     return
                 }
                 if (pinned != Accounts.CURRENT) {
@@ -4208,7 +4210,13 @@ class CollectorService : AccessibilityService() {
                     CrashLog.record(this, "Không ghi được lần chạy vào run.json", e)
                 }
             }
-            note((if (index == 0) "Bắt đầu lượt" else "Tiếp tục") + if (variant == GameVariant.TEST) " · máy chủ thử nghiệm" else "")
+            note(
+                (if (index == 0) "Bắt đầu lượt" else "Tiếp tục") + when (variant) {
+                    GameVariant.OFFICIAL -> ""
+                    GameVariant.TEST -> " · máy chủ thử nghiệm"
+                    else -> " · " + variant.label
+                }
+            )
             smartGameEntry = uiPrefs.getBoolean("smartGameEntry", true)
             if (m.json.optString("collectionMode") == "event-invite") {
                 // EventInviteRunner owns the entire UID-free logout/login lifecycle and

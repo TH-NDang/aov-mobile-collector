@@ -88,6 +88,9 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
         /** Taps on the "Tr.phục" tab and on the view button before the step gives up. */
         const val MAX_SWITCHES = 3
 
+        /** Taps through a guide of the game over the hero page ([SkinScreens.guide]) before the step gives up. */
+        const val MAX_GUIDE_TAPS = 6
+
         /** After a picture is tapped, the skin's name and art take this long; then looked at again if not yet shown. */
         const val SKIN_WAIT_MS = 1000L
         const val SKIN_LOOKS = 3
@@ -161,6 +164,7 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
 
     /** Touches on a full-screen animation since the last skin was done (or the page opened). */
     private var videoTaps = 0
+    private var guideTaps = 0
 
     /**
      * The skin's picture or strip touched a second time: an animation that started just then takes the touch, and
@@ -224,6 +228,17 @@ class SkinReader(private val prefix: String, private val screen: Screen, private
             val page = look.page
             val words = look.words
             look.done(null)
+            if (SkinScreens.guide(words)) {
+                if (++guideTaps > MAX_GUIDE_TAPS) {
+                    return@look fail("Bảng hướng dẫn của game vẫn che trang tướng sau $MAX_GUIDE_TAPS lần bấm; đóng bảng rồi Tiếp tục")
+                }
+                val button = SkinScreens.guideButton(words)
+                val step = if (button == null) "sang trang sau" else "bấm Lanjut để đóng"
+                screen.note("Bảng hướng dẫn của game: $step")
+                return@look tap(button?.x ?: SkinScreens.GUIDE_NEXT_X, button?.y ?: SkinScreens.GUIDE_NEXT_Y, "bảng hướng dẫn") {
+                    wait(SWITCH_WAIT_MS) { open(looks, tabs, views) }
+                }
+            }
             SkinScreens.ownWardrobe(words)?.let { name ->
                 hero = name
                 screen.hero(name)

@@ -105,6 +105,9 @@ object SkinScreens {
     private const val PANEL_BOTTOM = .825
     private val PANEL_MARGINS = arrayOf(doubleArrayOf(.079, .086), doubleArrayOf(.274, .280))
 
+    /** The list's two margins are one colour: they differ by less than this on each channel. */
+    private const val MARGINS_ALIKE = 15
+
     /**
      * The list's bottom, the same however many lines it holds (y 905 of 1080): an even navy band under its last line,
      * then its rim, a row lighter in red. A long line can reach the right margin (Tel'Annas Thứ nguyên vệ thần, "Khung
@@ -127,8 +130,12 @@ object SkinScreens {
     private const val LIST_RIGHT = .292
     private const val LIST_BOTTOM = .845
 
-    /** The list's lines start under the tab captions (y .246), however many effects the panel holds. */
-    private const val LIST_TOP = .29
+    /**
+     * The list's lines start under the tab captions (y .246) when it is short; a list of eight lines and more covers
+     * the tabs and starts near y .25 (Valhein's and Zanis's skins in the Indonesian game, 20/12/2026). So the lines are
+     * read from just over the captions, and the captions themselves are left out by their words ([TAB_CAPTIONS]).
+     */
+    private const val LIST_TOP = .235
 
     /** A line closer than this share of its height under the one before is that effect's wrapped end. */
     private const val WRAP = .5
@@ -599,6 +606,9 @@ object SkinScreens {
 
         /** The list's see-through navy, one even colour. */
         val navy get() = b - r >= 25 && b - g >= 20 && b in 60.0..175.0 && spread <= 10
+
+        /** The same colour as [other], within [MARGINS_ALIKE] on each channel. */
+        fun like(other: Shade) = abs(r - other.r) <= MARGINS_ALIKE && abs(g - other.g) <= MARGINS_ALIKE && abs(b - other.b) <= MARGINS_ALIKE
     }
 
     private fun shade(image: Rows, left: Double, right: Double, top: Double, bottom: Double, stepX: Int = 2): Shade {
@@ -616,7 +626,9 @@ object SkinScreens {
     private fun panel(image: Rows): Boolean {
         val (left, right) = PANEL_MARGINS.map { (l, r) -> shade(image, l, r, PANEL_TOP, PANEL_BOTTOM) }
         if (!left.navy) return false
-        if (right.navy) return true
+        // Two navy margins of different blues are a plain navy picture, not the list: a skin's art not yet downloaded
+        // (Valhein's Dimension Breaker in the Indonesian game, 20/12/2026, read 99 and 138 where the list reads 97, 98).
+        if (right.navy) return left.like(right)
         val band = shade(image, BAND_LEFT, BAND_RIGHT, BAND_TOP, BAND_BOTTOM, maxOf(2, image.x(4.0 / 2400)))
         if (!band.navy || abs(band.b - left.b) > 15) return false
         return (image.y(RIM_TOP)..image.y(RIM_BOTTOM)).any { y ->
@@ -642,8 +654,28 @@ object SkinScreens {
      * list's lines start, right of their icons, each with a few letters.
      */
     fun listed(effects: List<GameScreens.Word>) = effects.count {
-        it.left in LINE_START_LEFT..LINE_START_RIGHT && it.y in LIST_TOP..LIST_BOTTOM && it.text.count { c -> c.isLetter() } >= 6
+        it.left in LINE_START_LEFT..LINE_START_RIGHT && inList(it) && it.text.count { c -> c.isLetter() } >= 6
     } >= 2
+
+    /** A line inside the list's height that is not one of the tab captions over it. */
+    private fun inList(word: GameScreens.Word) = word.y in LIST_TOP..LIST_BOTTOM && GameScreens.plain(word.text) !in TAB_CAPTIONS
+
+    /**
+     * Flowborn's page shows a guide of three slides the first time it opens in the Indonesian game, "Pembuatan Karakter
+     * 2D", over the dimmed page (the user's phone, 20/12/2026): its title at the top middle, a gold ">" at the right to
+     * the next slide, and on the last slide a blue "Lanjut" button at the bottom middle that closes it. The game's back
+     * arrow is dimmed under it, so the way back to the hero list waits for it to close.
+     */
+    fun guide(words: List<GameScreens.Word>) =
+        words.any { GameScreens.plain(it.text).contains("pembuatankarakter") && it.y < .15 && it.x in .30..0.70 }
+
+    /** The guide's last slide: its "Lanjut" button, which closes it. */
+    fun guideButton(words: List<GameScreens.Word>) =
+        words.firstOrNull { GameScreens.plain(it.text) == "lanjut" && it.y > .80 && it.x in .35..0.65 }
+
+    /** The guide's gold ">" to its next slide (1941, 485 of 2400x1080). */
+    const val GUIDE_NEXT_X = 1941.0 / 2400
+    const val GUIDE_NEXT_Y = 485.0 / 1080
 
     /** A hero whose skins are in a wardrobe of its own, not on the "Tr.phục" grid: its name when on screen. */
     fun ownWardrobe(words: List<GameScreens.Word>): String? =
@@ -658,9 +690,12 @@ object SkinScreens {
         .maxByOrNull { it.bottom - it.top }?.text?.trim { !it.isLetter() }
         ?.takeIf { it.count { c -> c.isLetter() } >= 2 && it.length <= 32 }
 
+    /** The heart's caption: "Thêm vào d.sách"; "Masukkan ke Wishlist" in the Indonesian game, in two lines. */
+    private val HEART = listOf("themvao", "dsach", "masukkan", "wishlist")
+
     /** Where the "Thêm vào d.sách" heart stands, from its caption: near the edge when the skin has no strip. */
     fun heartX(words: List<GameScreens.Word>): Double? = words.firstOrNull {
-        it.y > .88 && it.x < .40 && GameScreens.plain(it.text).let { p -> p.contains("themvao") || p.contains("dsach") }
+        it.y > .88 && it.x < .40 && GameScreens.plain(it.text).let { p -> HEART.any { p.contains(it) } }
     }?.x
 
     /** The heart stands where the strip would start: the skin has no strip, and the bottom left must not be tapped. */
@@ -669,9 +704,12 @@ object SkinScreens {
     /** The large-card view: its "Share" button under the chosen card. */
     fun cardView(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "share" && it.x < .22 && it.y in 0.66..0.80 }
 
+    /** "Tr.phục"; "Skin" in the Indonesian game, "Tampilan" on Flowborn's page there. */
+    private val SKINS_TAB = setOf("trphuc", "trangphuc", "skin", "tampilan")
+
     /** The "Tr.phục" tab's caption, to tap when the gold line under the tabs could not be read. */
     fun skinsTab(words: List<GameScreens.Word>): GameScreens.Word? = words.firstOrNull {
-        GameScreens.plain(it.text).let { p -> p == "trphuc" || p == "trangphuc" } && it.x < .30 && it.y in 0.20..0.30
+        GameScreens.plain(it.text) in SKINS_TAB && it.x < .30 && it.y in 0.20..0.30
     }
 
     /** A skin animation playing full screen: the page gone but the back arrow, and none of the page's words read. */
@@ -679,14 +717,39 @@ object SkinScreens {
         page.video && !heroPage(words) && skinsTab(words) == null && skinName(words).isBlank()
 
     /** The hero page's own title, "Chi tiết" at the top left, on both of its tabs. */
-    fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "chitiet" && it.x < .25 && it.y < .10 }
+    fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) in HERO_TITLE && it.x < .25 && it.y < .10 }
+
+    /** "Chi tiết"; the Indonesian game titles the page "Detil" (its tab says "Detail"). */
+    private val HERO_TITLE = setOf("chitiet", "detil", "detail")
+
+    /** The two tab captions over the list's top, in both games. */
+    private val TAB_CAPTIONS get() = HERO_TITLE + SKINS_TAB
+
+    /**
+     * A line without the mark its icon left before it: "&Efek Kupu-Kupu" is "Efek Kupu-Kupu", and the icon read as a
+     * letter or digit goes too: "JEfek Suara", "2Aksi Lobi", "M Zirah Blood Warrior" (Indonesian game, 20/12/2026).
+     */
+    private fun effectLine(text: String): String {
+        val line = text.trim().trimStart { !it.isLetterOrDigit() && it !in "+-(\"'" }.trim()
+        return when {
+            ICON_LETTER.containsMatchIn(line) -> line.substring(1)
+            ICON_WORD.containsMatchIn(line) -> line.substring(1).trim()
+            else -> line
+        }
+    }
+
+    /** One letter or digit stuck before a capitalised word ("JEfek", "2Aksi"); "MVP" or "4K" are left alone. */
+    private val ICON_LETTER = Regex("^[\\p{L}\\p{N}](?=\\p{Lu}\\p{Ll})")
+
+    /** One letter or digit alone before a capitalised word ("M Zirah"). */
+    private val ICON_WORD = Regex("^[\\p{L}\\p{N}] (?=\\p{Lu}\\p{Ll})")
 
     /**
      * The effect list's lines, top to bottom, below the tab captions. A long effect wraps onto a second line that sits
      * closer under the first than the next effect does: the two are joined.
      */
     fun effects(words: List<GameScreens.Word>): List<String> {
-        val lines = words.filter { it.left >= LIST_LEFT && it.right <= LIST_RIGHT && it.y in LIST_TOP..LIST_BOTTOM && it.text.isNotBlank() }
+        val lines = words.filter { it.left >= LIST_LEFT && it.right <= LIST_RIGHT && inList(it) && it.text.isNotBlank() }
             .sortedBy { it.top }
         val out = ArrayList<String>()
         var last: GameScreens.Word? = null
@@ -695,7 +758,7 @@ object SkinScreens {
             if (previous != null && out.isNotEmpty() && line.top - previous.bottom < (previous.bottom - previous.top) * WRAP) {
                 out[out.size - 1] = out.last() + " " + line.text.trim()
             } else {
-                out += line.text.trim()
+                out += effectLine(line.text)
             }
             last = line
         }

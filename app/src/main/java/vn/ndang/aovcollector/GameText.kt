@@ -94,7 +94,7 @@ object GameText {
     private const val PANEL_BOTTOM = .90
 
     /** The open effect list of a skin, read at 2x native size, lines only ([SkinScreens.effects] joins wrapped ones). */
-    fun skinEffects(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .07, .28, .30, .86, elements = false)
+    fun skinEffects(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .07, .22, .30, .86, elements = false)
 
     /** Read the small receipt quantity and caption together, only on a verified reward popup. */
     fun eventInviteReward(screen: Bitmap): List<GameScreens.Word> = rankingCrop(screen, .37, .30, .64, .62, scale = 3)

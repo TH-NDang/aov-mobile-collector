@@ -194,4 +194,34 @@ class ItemScreensTest {
         )
         assertEquals(.9, ItemScreens.lobbyButton(listOf(w("Trang bị", .5, .9)))!!.y, 1e-9)
     }
+
+    /**
+     * The Indonesian game writes "Item" on the lobby button, Chuẩn bị's title, its first row and the shop's title
+     * (screenshots of 19/12/2026): Chuẩn bị is the title with its row, the shop the title without one.
+     */
+    @Test
+    fun readsTheIndonesianGamesWords() {
+        fun w(text: String, x: Double, y: Double) = GameScreens.Word(text, x - .03, y - .015, x + .03, y + .015)
+        val preparation = listOf(w("Item", .15, .056), w("Item", .61, .188), w("Rune", .615, .368))
+        assertTrue(ItemScreens.preparation(preparation))
+        assertFalse(ItemScreens.shopTitle(preparation))
+        val shop = listOf(w("Item", .146, .056), w("Attack", .095, .347), w("Magic", .094, .447))
+        assertTrue(ItemScreens.shopTitle(shop))
+        assertFalse(ItemScreens.preparation(shop))
+        assertEquals(.418, ItemScreens.lobbyButton(listOf(w("Item", .418, .927)))!!.x, 1e-9)
+    }
+
+    /** The lobby button's icon read as a mark before "Item", or its letters misread, is still the button; other words are not. */
+    @Test
+    fun theLobbyButtonIsFoundThroughItsIconAndMisreadLetters() {
+        fun w(text: String) = GameScreens.Word(text, .39, .91, .45, .94)
+        for (text in listOf("Item", "XItem", "/ Item", "ltem", "Itern", "1tem", "Trang bị", "% Trang bị")) {
+            assertEquals(text, .42, ItemScreens.lobbyButton(listOf(w(text)))!!.x, 1e-9)
+        }
+        for (text in listOf("Hero", "Items shop", "Equipment item", "Trang phục")) {
+            assertNull(text, ItemScreens.lobbyButton(listOf(w(text))))
+        }
+        assertNull(ItemScreens.lobbyButton(listOf(GameScreens.Word("Item", .39, .30, .45, .33))))
+        assertEquals("Hero, Item", ItemScreens.bottomWords(listOf(w("Hero"), GameScreens.Word("Bag", .1, .1, .2, .2), w("Item"))))
+    }
 }
