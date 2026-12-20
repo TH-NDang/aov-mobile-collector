@@ -44,6 +44,8 @@ internal data class PanelState(
     val left: String? = null,
     val photos: Int? = null,
     val canStart: Boolean = false,
+    /** A photo taken with Chụp is being saved: Chụp waits, dimmed, until it is. */
+    val capturing: Boolean = false,
     val canStop: Boolean = false,
     val canChoose: Boolean = true
 ) {
@@ -417,6 +419,8 @@ internal class FloatingPanel private constructor(private val context: Context, p
         stop.isEnabled = s.canStop
         stop.alpha = if (s.canStop) 1f else .4f
         show(capture, ready)
+        capture.isEnabled = !s.capturing
+        capture.alpha = if (s.capturing) .4f else 1f
         val (caption, glyph) = when (p) {
             PanelState.Phase.READY -> "Chạy" to R.drawable.ic_panel_play
             PanelState.Phase.RUNNING -> "Tạm dừng" to R.drawable.ic_panel_pause

@@ -1445,7 +1445,9 @@ class CollectorService : AccessibilityService() {
         val complete = matching && step >= m.steps.length()
         val phase = when {
             running -> PanelState.Phase.RUNNING
-            busy || manualBusy || teaching || teachingEntry -> PanelState.Phase.BUSY
+            // A photo taken with Chụp is no run: the panel keeps its look and only Chụp waits (owner's phone 12-20 showed
+            // "Đang lưu… · Tướng 1 · Đang xử lý…" for one photo).
+            busy || teaching || teachingEntry -> PanelState.Phase.BUSY
             ended() -> if (complete) PanelState.Phase.DONE else PanelState.Phase.STOPPED
             step > 0 || unfinished(m) -> PanelState.Phase.PAUSED
             else -> PanelState.Phase.READY
@@ -1456,6 +1458,7 @@ class CollectorService : AccessibilityService() {
             MacroStore.title(m),
             MacroStore.brief(m),
             canStart = !teaching && (running || (!busy && !manualBusy)),
+            capturing = manualBusy,
             canStop = canStop(),
             canChoose = canChoose
         )

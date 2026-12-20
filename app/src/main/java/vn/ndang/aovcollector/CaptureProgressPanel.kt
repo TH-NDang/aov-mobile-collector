@@ -160,7 +160,7 @@ class CaptureProgressPanel(
         // Head: the name, how many photos the run has (or how many are picked), ×.
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(4), 0, dp(2), 0)
         }
         head.addView(Ui.text(c, "Ảnh", 16f, Ui.ink, true).apply { setPadding(dp(12), 0, dp(8), 0) })
         count = Ui.text(c, "", 14f, Ui.muted).apply {
@@ -169,7 +169,10 @@ class CaptureProgressPanel(
         }
         head.addView(count, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(
-            Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng tiến trình ảnh") { if (layout === box) close() },
+            // A full thumb's size, the × drawn as small and at the same place as the side box's.
+            Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng tiến trình ảnh") { if (layout === box) close() }.apply {
+                setPadding(dp(13), dp(13), dp(13), dp(13))
+            },
             LinearLayout.LayoutParams(dp(48), dp(48))
         )
         column.addView(head, LinearLayout.LayoutParams(-1, dp(52)))
@@ -203,6 +206,8 @@ class CaptureProgressPanel(
         }
         status = Ui.text(c, "", 12f, Ui.muted).apply {
             setLines(2)
+            // One line sits level with the button beside it.
+            gravity = Gravity.CENTER_VERTICAL
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1f)
             setPadding(dp(2), 0, dp(8), 0)
@@ -511,6 +516,10 @@ class CaptureProgressPanel(
     private fun refreshSelection() {
         refreshCount()
         selectButton?.text = if (selecting) "Xong" else "Chọn"
+        // Nothing to pick before a photo is saved.
+        val pickable = selecting || displayed.any { it.state == "saved" }
+        selectButton?.isEnabled = pickable
+        selectButton?.alpha = if (pickable) 1f else .4f
         status?.visibility = if (selecting) View.GONE else View.VISIBLE
         // While picking, the three actions share the foot.
         listOfNotNull(allButton, selectButton, exportButton).forEach {
