@@ -6866,6 +6866,8 @@ class CollectorService : AccessibilityService() {
         manualBusy = true
         refreshPanel()
         if (runId.isBlank() && manualRunId.isBlank()) manualRunId = "manual-${System.currentTimeMillis()}"
+        // Not "Đã lưu ảnh" of the photo before while this one is saved; no toast, it would be in the photo.
+        lastStatus = "Đang lưu ảnh…"
         capture("capture-${System.currentTimeMillis()}", runId.ifBlank { manualRunId }, wait = true) {
             manualBusy = false
             status(

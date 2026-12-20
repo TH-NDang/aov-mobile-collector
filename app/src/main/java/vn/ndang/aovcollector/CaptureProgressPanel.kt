@@ -487,9 +487,10 @@ class CaptureProgressPanel(
             setSize(size, size)
         }
         val tick = checkNotNull(c.getDrawable(R.drawable.ic_panel_check)).mutate().apply { setTint(Color.rgb(17, 18, 22)) }
+        // The tick a fixed size in the middle: its own 24 dp would be cut by the round's edge.
         val on = android.graphics.drawable.LayerDrawable(arrayOf(ring(Color.WHITE, Color.WHITE), tick)).apply {
-            val inset = dp(5)
-            setLayerInset(1, inset, inset, inset, inset)
+            setLayerSize(1, dp(16), dp(16))
+            setLayerGravity(1, Gravity.CENTER)
         }
         return android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_checked), on)
