@@ -49,7 +49,7 @@ internal object FloatingQuickSettings {
 
         // A widget of a page no longer shown (closed, or made again after a change) does nothing.
         fun live() = body.isAttachedToWindow
-        group = Ui.segmented(context, builds.map { if (it == GameVariant.TEST) "Thử nghiệm" else "Chính thức" }, shown) { i ->
+        group = Ui.segmented(context, builds.map { it.short }, shown) { i ->
             if (i == shown) return@segmented
             if (live() && actions.variant(builds[i])) shown = i else group.post { Ui.segment(group, shown) }
         }

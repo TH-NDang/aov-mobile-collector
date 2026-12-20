@@ -233,6 +233,70 @@ class SkinScreensTest {
         assertNull(SkinScreens.heroName(emptyList()))
     }
 
+    /** The Indonesian game's words, where the owner's phone showed them (19/12/2026, 2400x1080). */
+    @Test
+    fun readsTheIndonesianGamesWords() {
+        val words = listOf(
+            word("Detil", .13, .045, .17, .07),
+            word("Skin", .19, .235, .225, .262),
+            word("Masukkan ke", .08, .952, .13, .972),
+            word("Wishlist", .085, .97, .125, .99)
+        )
+        assertTrue(SkinScreens.heroPage(words))
+        assertEquals("Skin", SkinScreens.skinsTab(words)?.text)
+        assertTrue(SkinScreens.heartAtEdge(words))
+        assertEquals("Tampilan", SkinScreens.skinsTab(listOf(word("Tampilan", .18, .235, .235, .262)))?.text)
+        assertFalse(SkinScreens.heroPage(listOf(word("Skin", .19, .235, .225, .262))))
+    }
+
+    /**
+     * A plain navy picture (a skin's art not yet downloaded) is not the list: its two margins differ in blue, where the
+     * list's are one colour (Valhein's Dimension Breaker in the Indonesian game, 20/12/2026).
+     */
+    @Test fun aPlainNavyPictureIsNotTheEffectList() {
+        // The left margin stands near x 200 of 2400, the right one near x 665.
+        fun panel(left: Int, right: Int) = SkinScreens.panel(2400, 1080) { _, row ->
+            for (x in row.indices) row[x] = (0xFF shl 24) or (40 shl 16) or (52 shl 8) or (if (x < 400) left else right)
+        }
+        assertTrue(panel(97, 98))
+        assertFalse(panel(99, 138))
+    }
+
+    @Test fun theIconsMarkIsLeftOutOfAnEffectLine() {
+        fun line(text: String) = SkinScreens.effects(listOf(word(text, .095, .385, .2, .41)))
+        assertEquals(listOf("Efek Kupu-Kupu"), line("&Efek Kupu-Kupu"))
+        assertEquals(listOf("Efek Suara Eksklusif"), line("JEfek Suara Eksklusif"))
+        assertEquals(listOf("Aksi Lobi Eksklusif"), line("2Aksi Lobi Eksklusif"))
+        assertEquals(listOf("Zirah Blood Warrior"), line("M Zirah Blood Warrior"))
+        for (kept in listOf("+ Hiệu ứng mới", "MVP Eksklusif", "Hiệu ứng quang ảnh", "4K Ultra")) assertEquals(listOf(kept), line(kept))
+    }
+
+    /** Flowborn's guide in the Indonesian game, boxes from the user's screenshots of 20/12/2026 (2400x1080). */
+    @Test fun flowbornsGuideIsToldAndClosedByLanjut() {
+        fun px(text: String, l: Int, t: Int, r: Int, b: Int) = word(text, l / 2400.0, t / 1080.0, r / 2400.0, b / 1080.0)
+        val title = px("- Pembuatan Karakter 2D -", 954, 76, 1447, 118)
+        val page = listOf(px("Flowborn", 1786, 331, 2014, 376), px("Wardrobe", 173, 1023, 287, 1045))
+        val second = page + title + px("You can view and use it within the game after saving", 839, 762, 1560, 796)
+        assertTrue(SkinScreens.guide(second))
+        assertNull(SkinScreens.guideButton(second))
+        val third = page + title + px("Lanjut", 1149, 964, 1251, 1001)
+        assertTrue(SkinScreens.guide(third))
+        assertEquals(1200.0 / 2400, SkinScreens.guideButton(third)!!.x, 1e-9)
+        assertFalse(SkinScreens.guide(page))
+    }
+
+    /** A list of eight lines and more covers the tabs: its first line is near y .25, the captions' height (20/12/2026). */
+    @Test fun aLongListsFirstLineIsKeptAndTheCaptionsAreNot() {
+        val words = listOf(
+            word("Chi tiết", .098, .232, .14, .262),
+            word("Skin", .187, .232, .23, .262),
+            word("Pose Kemenangan Eksklusif", .109, .245, .27, .272),
+            word("Efek Suara Eksklusif", .109, .30, .25, .327)
+        )
+        assertEquals(listOf("Pose Kemenangan Eksklusif", "Efek Suara Eksklusif"), SkinScreens.effects(words))
+        assertFalse(SkinScreens.listed(words.take(2)))
+    }
+
     @Test fun theEffectLinesAreTakenFromInsideTheList() {
         val words = listOf(
             word("Vũ điệu thướt tha, uyển chuyển", .109, .385, .264, .41),

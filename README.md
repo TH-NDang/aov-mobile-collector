@@ -1,8 +1,8 @@
-# AOV Mobile Collector — v0.13.83
+# AOV Mobile Collector — v0.13.85
 
-## v0.13.83: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn
+## v0.13.85: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn
 
-Người dùng ngày 20/12/2026: phần tiến trình ảnh chưa được làm lại như bảng mới.
+Người dùng ngày 20/12/2026: phần tiến trình ảnh chưa được làm lại như bảng mới. Bản thử trên điện thoại mang số 0.13.83; gộp với 0.13.84 (Indonesia) thành 0.13.85.
 
 - **Hộp Ảnh:** mở bằng nút ảnh trên bảng, nằm cạnh bảng như hộp danh sách việc, cùng màu, đi theo khi kéo bảng. Đầu hộp ghi "Ảnh" và số ảnh của lượt, × đóng. Ảnh mới nhất ở trên, hai ảnh một hàng, dưới mỗi ảnh là tên (violet-1) và phần đã chụp (Chiêu 1 · Chi tiết). Ảnh đang lưu, lỗi hay đã bị xóa hiện chữ trạng thái thay cho ảnh.
 - **Chân hộp:** hai dòng cố định ghi việc lượt đang làm, ảnh gốc đã chép, ZIP hay Drive đang làm; bỏ dòng thời gian vì bảng đã ghi thời gian chạy và còn lại. **Chọn** (hoặc nhấn giữ một ảnh) bật chọn: chân hộp còn **Tất cả**, **Xong**, **Lưu ZIP**, đầu hộp ghi "Đã chọn N".
@@ -10,6 +10,33 @@ Người dùng ngày 20/12/2026: phần tiến trình ảnh chưa được làm 
 - **Ảnh lớn:** ảnh đầy màn hình, cả phần cạnh camera, nền đen. Thanh trên có ×, "3 / 12", tên ảnh, icon thu nhỏ, phóng to, sao chép, trên một dải tối để chữ dễ đọc; ‹ › ở hai bên. ‹ › đi theo thứ tự trong hộp: ảnh đầu hộp (mới nhất) là 1 / N. Chạm ảnh để ẩn hay hiện các nút. Bỏ dòng hướng dẫn dài dưới ảnh.
 - Khi hộp Ảnh mở, thông báo nhỏ của app (như "Đã lưu ảnh") không hiện nữa vì sẽ bị hộp che; chân hộp đã ghi điều đó.
 - Kiểm thử: `QuickSettingsSmoke` kiểm dòng trạng thái giữ đúng hai dòng; `UiSmoke` vẫn đi qua mở ảnh, phóng to, ‹ sang ảnh mới hơn rồi › về lại, chép, chọn hai ảnh rồi lưu ZIP, xoay màn hình, ẩn khi macro chạm game.
+
+## v0.13.84: Sửa lỗi khi chạy thử trên game Indonesia
+
+Số bản nhảy qua 0.13.83 (đã dùng cho nhánh giao diện) để cài đè lên điện thoại mà không phải hạ bản.
+
+Chạy thử v0.13.81 trên điện thoại người dùng ngày 20/12/2026: Trang bị tab Công đủ 32 món, Trang phục Krixi đủ 16 bộ. Các lỗi gặp được sửa:
+
+- **Tài khoản:** bản Indonesia chỉ chạy với tài khoản đang vào game. Tài khoản đã lưu không ghi bản game, nên chọn một tài khoản Việt trên game Indonesia sẽ làm app đăng xuất tài khoản Indonesia. Lượt cũ đã ghim tài khoản đã lưu thì app báo và không chạy.
+- **Trang phục:** bộ chưa tải hình (nền tím trơn, như Dimension Breaker của Valhein) không còn bị coi là danh sách hiệu ứng đang mở. Hai mép của danh sách thật cùng một màu; nền trơn thì khác màu.
+- **Trang bị:** nút "Item" ở sảnh vẫn được nhận khi biểu tượng bên cạnh bị đọc thành một hai ký tự, hoặc chữ bị đọc sai ("ltem", "Itern"). Không thấy đường vào cửa hàng thì app ghi lại chữ đọc được ở đáy màn hình.
+- Mô tả trang bị chụp tối đa 14 ảnh thay vì 9: mô tả tiếng Indonesia dài hơn.
+- Dòng hiệu ứng bỏ ký tự lạ do biểu tượng để lại ở đầu dòng ("&Efek Kupu-Kupu", "JEfek Suara", "2Aksi Lobi", "M Zirah").
+- Danh sách hiệu ứng từ tám dòng trở lên che cả hai tab và bắt đầu cao hơn: app đọc từ ngang hàng tab, bỏ chữ của hai tab, nên không mất dòng đầu nữa (lần thử thứ hai: Valhein 12-14, Zanis 10-11 thiếu dòng đầu).
+- **Flowborn:** lần đầu mở trang Flowborn, game Indonesia hiện bảng hướng dẫn "Pembuatan Karakter 2D" ba trang che nút quay lại. App bấm ">" sang trang rồi "Lanjut" để đóng bảng (tối đa 6 lần), rồi mới bỏ qua Flowborn như trước.
+- Kiểm thử: `SkinScreensTest.flowbornsGuideIsToldAndClosedByLanjut`, `GameVariantTest.theIndonesianGameKeepsTheAccountItIsOn`, `ItemScreensTest.theLobbyButtonIsFoundThroughItsIconAndMisreadLetters`, `SkinScreensTest.aPlainNavyPictureIsNotTheEffectList`, `SkinScreensTest.theIconsMarkIsLeftOutOfAnEffectLine`, `SkinScreensTest.aLongListsFirstLineIsKeptAndTheCaptionsAreNot`.
+
+## v0.13.81: Chạy Trang bị và Trang phục trên bản Indonesia
+
+Người dùng hỏi ngày 19/12/2026 cách cho app chụp được nhiều khu vực. Chữ của bản Indonesia (`com.garena.game.kgid`) được đọc trên điện thoại người dùng cùng ngày; bố cục giống bản Việt, chữ là tiếng Indonesia và tiếng Anh, bộ đọc chữ Latin hiện có đọc được.
+
+- **Cài đặt nhanh → Bản game** có thêm **Indonesia**. App mở, theo dõi, chụp và đóng game Indonesia thay cho bản Việt.
+- Bản Indonesia mới chạy được **Trang bị** và **Trang phục tướng**. Chọn việc khác thì app báo và không bắt đầu, vì các việc đó còn tìm chữ tiếng Việt.
+- **Trang bị:** game Indonesia ghi "Item" ở nút sảnh, tiêu đề Chuẩn bị, hàng đầu Chuẩn bị và tiêu đề cửa hàng. App nhận Chuẩn bị là tiêu đề có kèm hàng "Item", cửa hàng là tiêu đề không có hàng đó.
+- **Trang phục:** trang tướng "Detil", tab "Skin" ("Tampilan" ở Flowborn), nút tim "Masukkan ke Wishlist" (app vẫn không bao giờ bấm tim), thẻ tướng chưa có ghi "Belum Punya".
+- **Hộp thoại:** "Tap untuk melanjutkan"; nút Terima, Tutup, Lewati, Mengerti, Konfirmasi. Hộp thoại có chữ mua bán hay đăng xuất (Beli, Bayar, Top Up, Voucher, Logout, Keluar, Hapus, Tukar, Setuju) thì app không bao giờ bấm nút xác nhận.
+- Thái và Đài Loan chưa làm: app không đọc được chữ Thái và chữ Hán.
+- Kiểm thử: `GameVariantTest`, `ItemScreensTest.readsTheIndonesianGamesWords`, `SkinScreensTest.readsTheIndonesianGamesWords`, `GamePopupsTest.readsTheIndonesianGamesWaysOut`.
 
 ## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm
 

@@ -112,8 +112,11 @@ class ItemReader(
         /** Photos of one window's row before the reader goes on. */
         const val MAX_PAGES = 5
 
-        /** Photos of one item's text: the longest texts take four or five; more and the reader notes it and goes on. */
-        const val MAX_TEXT_PAGES = 9
+        /**
+         * Photos of one item's text: the longest Vietnamese texts take four or five, the Indonesian ones up to nine and
+         * more (Mother Earth: Spout, 20/12/2026); more and the reader notes it and goes on.
+         */
+        const val MAX_TEXT_PAGES = 14
 
         /** Drags in a row that leave the panel's text still before it is taken as ended: the game lets one pass at times. */
         const val TEXT_STILL_DRAGS = 2
@@ -249,7 +252,10 @@ class ItemReader(
                     tap(button.x, button.y, "nút Trang bị ở sảnh") { wait(LOBBY_WAIT_MS) { open(0, moves + 1) } }
                 }
                 looks < PAGE_LOOKS -> wait(PAGE_WAIT_MS) { open(looks + 1, moves) }
-                else -> fail("Không thấy trang Trang bị, Chuẩn bị hay sảnh; mở Chuẩn bị của một tướng rồi Tiếp tục")
+                else -> {
+                    screen.note("Chữ ở đáy màn hình: " + ItemScreens.bottomWords(words).ifBlank { "không đọc được chữ nào" })
+                    fail("Không thấy trang Trang bị, Chuẩn bị hay sảnh; mở Chuẩn bị của một tướng rồi Tiếp tục")
+                }
             }
         }
     }

@@ -25,6 +25,9 @@ object GamePopups {
 
     private val TAP_TO_CLOSE = Regex("(an|nhan|cham|bam)[a-z0-9]*de(dong|thoat|quaylai|boqua)")
 
+    /** The Indonesian game's "Tap untuk melanjutkan" (screenshots of 19/12/2026) and its likes. */
+    private val TAP_TO_GO_ON = Regex("(tap|ketuk|sentuh)[a-z0-9]*untuk(melanjutkan|menutup|kembali)")
+
     /** Longer lines are sentences of a guide, not the short instruction under a reward. */
     private const val TAP_LINE_MAX = 40
 
@@ -36,7 +39,12 @@ object GamePopups {
 
     private fun saysATapLeaves(line: String) = line.length <= TAP_LINE_MAX &&
         !line.contains("lannua") &&
-        (reads(line, "detieptuc") || TAP_TO_CLOSE.containsMatchIn(line))
+        (
+            reads(line, "detieptuc") ||
+                reads(line, "untukmelanjutkan") ||
+                TAP_TO_CLOSE.containsMatchIn(line) ||
+                TAP_TO_GO_ON.containsMatchIn(line)
+            )
 
     /**
      * Whether [phrase] is somewhere in [line], with OCR allowed one letter wrong, lost or added: on the user's reward
@@ -57,13 +65,19 @@ object GamePopups {
         return previous.min() <= 1
     }
 
-    private val ACKNOWLEDGE = setOf("daro", "dahieu", "dabiet", "toidahieu", "toidabiet", "toibietroi", "bietroi")
-    private val CLAIM = setOf("nhan", "nhanthuong", "nhanqua", "nhanngay", "nhantatca")
-    private val LEAVE = setOf("dong", "boqua", "desau", "lansau", "huy", "huybo")
-    private val CONFIRM = setOf("xacnhan", "tieptuc", "ok", "hoantat")
+    // Vietnamese, then the Indonesian game's words for the same buttons.
+    private val ACKNOWLEDGE =
+        setOf("daro", "dahieu", "dabiet", "toidahieu", "toidabiet", "toibietroi", "bietroi", "mengerti", "sayamengerti")
+    private val CLAIM = setOf("nhan", "nhanthuong", "nhanqua", "nhanngay", "nhantatca", "terima", "klaim", "klaimsemua")
+    private val LEAVE = setOf("dong", "boqua", "desau", "lansau", "huy", "huybo", "tutup", "lewati", "nanti", "nantisaja", "batal")
+    private val CONFIRM = setOf("xacnhan", "tieptuc", "ok", "hoantat", "konfirmasi", "lanjut", "lanjutkan")
 
     /** Words of a dialog that spends or changes something: its confirm button is left for the player. */
-    private val COMMITS = listOf("quanhuy", "thanhtoan", "naptien", "napthe", "dangxuat", "doitaikhoan", "thoat", "xoa", "dongy")
+    private val COMMITS = listOf(
+        "quanhuy", "thanhtoan", "naptien", "napthe", "dangxuat", "doitaikhoan", "thoat", "xoa", "dongy",
+        // Indonesian: buy, pay, top up, voucher (the game's paid currency), log out, quit, delete, exchange, agree.
+        "beli", "bayar", "topup", "isiulang", "voucher", "logout", "keluar", "hapus", "tukar", "setuju"
+    )
 
     /** Checked as whole words with their accents, because without them "mua" is also "Mùa", the season. */
     private val COMMIT_WORDS = setOf("mua", "nạp", "đổi", "tiêu")

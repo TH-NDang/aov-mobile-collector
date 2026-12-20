@@ -26,6 +26,17 @@ class GamePopupsTest {
         for (line in lines) assertNotNull(line, GamePopups.tapToLeave(listOf(word(line, y = .91))))
     }
 
+    /** The Indonesian game, as on the owner's phone (19/12/2026). */
+    @Test fun readsTheIndonesianGamesWaysOut() {
+        assertNotNull(GamePopups.tapToLeave(listOf(word("Tap untuk melanjutkan", y = .94))))
+        assertNull(GamePopups.tapToLeave(listOf(word("Lanjutkan", y = .94))))
+        assertEquals("Terima", GamePopups.button(listOf(word("Terima", y = .52)))?.text)
+        assertEquals("Tutup", GamePopups.button(listOf(word("Beli", .6, .7), word("Tutup", .4, .7)))?.text)
+        // A purchase's confirm button is never pressed.
+        assertNull(GamePopups.button(listOf(word("Beli skin ini?", .5, .4), word("OK", .5, .72))))
+        assertEquals("OK", GamePopups.button(listOf(word("Catatan", .3, .27), word("OK", .5, .72)))?.text)
+    }
+
     @Test fun otherLinesAreNotTapsToLeave() {
         val lines = listOf(
             "Tiếp tục",
