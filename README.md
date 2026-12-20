@@ -6,7 +6,7 @@ Thử bản 0.13.85 trên điện thoại người dùng ngày 20/12/2026.
 
 - **Chụp:** trong khoảng ba giây lưu một ảnh chụp tay, bảng nổi trước đây chuyển sang dáng đang chạy ("Đang lưu… · Tướng 1 · Đang xử lý…") và nút Chụp biến mất, nên bấm lần hai không ra ảnh. Giờ bảng giữ nguyên, chỉ nút Chụp và Chạy mờ đi cho tới khi ảnh lưu xong; hộp Ảnh ghi "Đang lưu ảnh…".
 - **Hộp Ảnh:** dòng trạng thái ở chân hộp ngang hàng với nút Chọn; dấu × cùng cỡ, cùng chỗ với hộp bên cạnh; Chọn mờ khi chưa có ảnh nào lưu xong.
-- **Trạng thái:** chân hộp Ảnh đổi chữ ngay khi trạng thái đổi (trước đây chờ tới lần đọc kế, tới 0,75 giây), nên "Đã lưu ảnh" hiện cùng lúc nút Chụp sáng lại.
+- **Trạng thái:** chân hộp Ảnh đổi chữ ngay khi trạng thái đổi (trước đây chờ lần đọc lại ảnh kế tiếp, trễ tới 0,9 giây), nên "Đã lưu ảnh" hiện cùng lúc nút Chụp sáng lại.
 - **Ảnh lớn:** ‹ và › cách hai mép như nhau, dù camera ở bên nào.
 
 ## v0.13.85: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn

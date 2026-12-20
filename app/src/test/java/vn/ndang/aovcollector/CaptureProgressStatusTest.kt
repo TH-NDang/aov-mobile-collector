@@ -28,4 +28,23 @@ class CaptureProgressStatusTest {
         assertNull(status.complete("new", "Late result"))
         assertEquals("Reopened", status.begin("new", "Reopened"))
     }
+
+    @Test fun newLineShowsAtOnceKeepingTheOtherLines() {
+        val status = CaptureProgressStatus()
+        status.begin("run", "Đang lưu ảnh…")
+        status.complete("run", "Đang lưu ảnh…\nẢnh gốc: đã chép 3", "Đang lưu ảnh…")
+        assertEquals("Đã lưu ảnh\nẢnh gốc: đã chép 3", status.now("run", "Đã lưu ảnh"))
+        assertNull(status.now("run", "Đã lưu ảnh"))
+        assertNull(status.complete("run", "Đã lưu ảnh\nẢnh gốc: đã chép 3", "Đã lưu ảnh"))
+        assertEquals("Đã lưu ảnh\nẢnh gốc: đã chép 4", status.complete("run", "Đã lưu ảnh\nẢnh gốc: đã chép 4", "Đã lưu ảnh"))
+        assertEquals("Mới", status.now("other", "Mới"))
+    }
+
+    @Test fun newLineWithoutAnOldOneGoesOnTop() {
+        val status = CaptureProgressStatus()
+        status.begin("run", "")
+        status.complete("run", "Ảnh gốc: đã chép 3", "")
+        assertEquals("Đã lưu ảnh\nẢnh gốc: đã chép 3", status.now("run", "Đã lưu ảnh"))
+        assertEquals("Ảnh gốc: đã chép 3", status.now("run", ""))
+    }
 }
