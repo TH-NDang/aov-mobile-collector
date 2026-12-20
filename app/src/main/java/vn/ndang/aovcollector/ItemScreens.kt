@@ -541,8 +541,21 @@ object ItemScreens {
         words.any { (it.plain == "chuanbi" || it.plain in ITEMS) && it.x < .4 && it.y < .12 } &&
             words.any { it.plain in ITEMS && it.x in .50..0.80 && it.y in .12..0.26 }
 
-    /** The lobby's "Trang bị" button at the bottom, which opens Chuẩn bị. */
-    fun lobbyButton(words: List<GameScreens.Word>) = words.firstOrNull { it.plain in ITEMS && it.y > .70 && it.right - it.left < .2 }
+    /**
+     * The lobby's "Trang bị" button at the bottom, which opens Chuẩn bị. Its icon stands just left of the word and can be
+     * read as a letter or two before it; "Item" can come out as "ltem" or "Itern" (the Indonesian lobby, 20/12/2026).
+     */
+    fun lobbyButton(words: List<GameScreens.Word>) = words.firstOrNull {
+        it.y > .70 && it.right - it.left < .2 && lobbyWord(it.plain)
+    }
+
+    private fun lobbyWord(plain: String): Boolean {
+        val read = plain.replace("rn", "m").replace('l', 'i').replace('1', 'i')
+        return ITEMS.any { word -> plain == word || read.endsWith(word) && read.length - word.length <= 2 }
+    }
+
+    /** The words read at the bottom of the screen, for the run's notes when no way to the shop is found. */
+    fun bottomWords(words: List<GameScreens.Word>) = words.filter { it.y > .70 }.joinToString(", ") { it.text.trim() }
 
     /** The shop's own title "Trang bị" at the top left; in Indonesian it is Chuẩn bị's title too, without its row. */
     fun shopTitle(words: List<GameScreens.Word>) = words.any { it.plain in ITEMS && it.x < .25 && it.y < .10 } && !preparation(words)

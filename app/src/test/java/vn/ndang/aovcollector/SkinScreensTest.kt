@@ -249,6 +249,23 @@ class SkinScreensTest {
         assertFalse(SkinScreens.heroPage(listOf(word("Skin", .19, .235, .225, .262))))
     }
 
+    /**
+     * A plain navy picture (a skin's art not yet downloaded) is not the list: its two margins differ in blue, where the
+     * list's are one colour (Valhein's Dimension Breaker in the Indonesian game, 20/12/2026).
+     */
+    @Test fun aPlainNavyPictureIsNotTheEffectList() {
+        fun panel(left: Int, right: Int) = SkinScreens.panel(2400, 1080) { _, row ->
+            for (x in row.indices) row[x] = (0xFF shl 24) or (40 shl 16) or (52 shl 8) or (if (x < 1200) left else right)
+        }
+        assertTrue(panel(97, 98))
+        assertFalse(panel(99, 138))
+    }
+
+    @Test fun theIconsMarkIsLeftOutOfAnEffectLine() {
+        val words = listOf(word("&Efek Kupu-Kupu", .095, .385, .2, .41), word("+ Hiệu ứng mới", .109, .468, .27, .495))
+        assertEquals(listOf("Efek Kupu-Kupu", "+ Hiệu ứng mới"), SkinScreens.effects(words))
+    }
+
     @Test fun theEffectLinesAreTakenFromInsideTheList() {
         val words = listOf(
             word("Vũ điệu thướt tha, uyển chuyển", .109, .385, .264, .41),

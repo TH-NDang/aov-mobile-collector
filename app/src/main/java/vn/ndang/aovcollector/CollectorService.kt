@@ -1690,7 +1690,7 @@ class CollectorService : AccessibilityService() {
      * or a saved one (its UID is checked; a wrong one is logged out). The last choice comes first.
      */
     private fun chooseRunAccount() = Ui.overGame {
-        val all = Accounts.list(this)
+        val all = if (variant.savedAccounts) Accounts.list(this) else emptyList()
         val ids = listOf(Accounts.CURRENT) + all.map { it.id }
         val captions = listOf("Đang vào game · không kiểm tra") + all.map { it.caption }
         val last = uiPrefs.getString(LAST_RUN_ACCOUNT, null)
@@ -4141,6 +4141,10 @@ class CollectorService : AccessibilityService() {
                 }
                 if (pinned == null) {
                     chooseRunAccount()
+                    return
+                }
+                if (pinned != Accounts.CURRENT && !variant.savedAccounts) {
+                    status("Bản ${variant.label} chỉ chạy với tài khoản đang vào game. Bấm Dừng → Tạo lượt mới.")
                     return
                 }
                 if (pinned != Accounts.CURRENT) {

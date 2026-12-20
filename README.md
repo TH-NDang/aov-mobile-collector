@@ -1,4 +1,15 @@
-# AOV Mobile Collector — v0.13.81
+# AOV Mobile Collector — v0.13.82
+
+## v0.13.82: Sửa lỗi khi chạy thử trên game Indonesia
+
+Chạy thử v0.13.81 trên điện thoại người dùng ngày 20/12/2026: Trang bị tab Công đủ 32 món, Trang phục Krixi đủ 16 bộ. Các lỗi gặp được sửa:
+
+- **Tài khoản:** bản Indonesia chỉ chạy với tài khoản đang vào game. Tài khoản đã lưu không ghi bản game, nên chọn một tài khoản Việt trên game Indonesia sẽ làm app đăng xuất tài khoản Indonesia. Lượt cũ đã ghim tài khoản đã lưu thì app báo và không chạy.
+- **Trang phục:** bộ chưa tải hình (nền tím trơn, như Dimension Breaker của Valhein) không còn bị coi là danh sách hiệu ứng đang mở. Hai mép của danh sách thật cùng một màu; nền trơn thì khác màu.
+- **Trang bị:** nút "Item" ở sảnh vẫn được nhận khi biểu tượng bên cạnh bị đọc thành một hai ký tự, hoặc chữ bị đọc sai ("ltem", "Itern"). Không thấy đường vào cửa hàng thì app ghi lại chữ đọc được ở đáy màn hình.
+- Mô tả trang bị chụp tối đa 14 ảnh thay vì 9: mô tả tiếng Indonesia dài hơn.
+- Dòng hiệu ứng bỏ ký tự lạ do biểu tượng để lại ở đầu dòng ("&Efek Kupu-Kupu").
+- Kiểm thử: `GameVariantTest.theIndonesianGameKeepsTheAccountItIsOn`, `ItemScreensTest.theLobbyButtonIsFoundThroughItsIconAndMisreadLetters`, `SkinScreensTest.aPlainNavyPictureIsNotTheEffectList`, `SkinScreensTest.theIconsMarkIsLeftOutOfAnEffectLine`.
 
 ## v0.13.81: Chạy Trang bị và Trang phục trên bản Indonesia
 
@@ -9,8 +20,7 @@ Người dùng hỏi ngày 19/12/2026 cách cho app chụp được nhiều khu 
 - **Trang bị:** game Indonesia ghi "Item" ở nút sảnh, tiêu đề Chuẩn bị, hàng đầu Chuẩn bị và tiêu đề cửa hàng. App nhận Chuẩn bị là tiêu đề có kèm hàng "Item", cửa hàng là tiêu đề không có hàng đó.
 - **Trang phục:** trang tướng "Detil", tab "Skin" ("Tampilan" ở Flowborn), nút tim "Masukkan ke Wishlist" (app vẫn không bao giờ bấm tim), thẻ tướng chưa có ghi "Belum Punya".
 - **Hộp thoại:** "Tap untuk melanjutkan"; nút Terima, Tutup, Lewati, Mengerti, Konfirmasi. Hộp thoại có chữ mua bán hay đăng xuất (Beli, Bayar, Top Up, Voucher, Logout, Keluar, Hapus, Tukar, Setuju) thì app không bao giờ bấm nút xác nhận.
-- Tài khoản Indonesia là tài khoản riêng: thêm trong Tài khoản để bước kiểm tra UID đúng.
-- Chưa chạy trên game Indonesia thật. Thái và Đài Loan chưa làm: app không đọc được chữ Thái và chữ Hán.
+- Thái và Đài Loan chưa làm: app không đọc được chữ Thái và chữ Hán.
 - Kiểm thử: `GameVariantTest`, `ItemScreensTest.readsTheIndonesianGamesWords`, `SkinScreensTest.readsTheIndonesianGamesWords`, `GamePopupsTest.readsTheIndonesianGamesWaysOut`.
 
 ## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm

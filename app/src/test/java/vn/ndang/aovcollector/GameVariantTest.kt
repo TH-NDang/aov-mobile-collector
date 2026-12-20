@@ -29,6 +29,12 @@ class GameVariantTest {
         assertNull(GameVariant.refusal(GameVariant.OFFICIAL, "ranking", false))
     }
 
+    @Test fun theIndonesianGameKeepsTheAccountItIsOn() {
+        assertTrue(GameVariant.OFFICIAL.savedAccounts)
+        assertTrue(GameVariant.TEST.savedAccounts)
+        assertFalse(GameVariant.INDONESIA.savedAccounts)
+    }
+
     @Test fun eventCodesStayOnTheOfficialGame() {
         assertTrue(GameVariant.allows(GameVariant.OFFICIAL, "event-invite"))
         assertFalse(GameVariant.allows(GameVariant.TEST, "event-invite"))

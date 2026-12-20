@@ -210,4 +210,18 @@ class ItemScreensTest {
         assertFalse(ItemScreens.preparation(shop))
         assertEquals(.418, ItemScreens.lobbyButton(listOf(w("Item", .418, .927)))!!.x, 1e-9)
     }
+
+    /** The lobby button's icon read as a mark before "Item", or its letters misread, is still the button; other words are not. */
+    @Test
+    fun theLobbyButtonIsFoundThroughItsIconAndMisreadLetters() {
+        fun w(text: String) = GameScreens.Word(text, .39, .91, .45, .94)
+        for (text in listOf("Item", "XItem", "/ Item", "ltem", "Itern", "1tem", "Trang bị", "% Trang bị")) {
+            assertEquals(text, .42, ItemScreens.lobbyButton(listOf(w(text)))!!.x, 1e-9)
+        }
+        for (text in listOf("Hero", "Items shop", "Equipment item", "Trang phục")) {
+            assertNull(text, ItemScreens.lobbyButton(listOf(w(text))))
+        }
+        assertNull(ItemScreens.lobbyButton(listOf(GameScreens.Word("Item", .39, .30, .45, .33))))
+        assertEquals("Hero, Item", ItemScreens.bottomWords(listOf(w("Hero"), GameScreens.Word("Bag", .1, .1, .2, .2), w("Item"))))
+    }
 }

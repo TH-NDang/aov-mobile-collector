@@ -13,6 +13,13 @@ enum class GameVariant(val packageName: String, val label: String, val slug: Str
     TEST("com.garena.game.kgvntest", "Máy chủ thử nghiệm", "thu-nghiem", "Thử nghiệm", "Liên Quân máy chủ thử nghiệm"),
     INDONESIA("com.garena.game.kgid", "Indonesia", "indonesia", "Indonesia", "Arena of Valor Indonesia");
 
+    /**
+     * Whether a run may pick a saved account, whose UID is checked and a wrong one logged out. Saved accounts carry no
+     * build: on the Indonesian game a saved Vietnamese account would log its own account out, so a run there takes the
+     * account the game is on.
+     */
+    val savedAccounts: Boolean get() = this != INDONESIA
+
     companion object {
         /** Key in the "ui" preferences. */
         const val PREFERENCE = "gameVariant"
