@@ -61,6 +61,7 @@ class CaptureProgressPanel(
     @Volatile private var signature = ""
     private var epoch = 0
     private var loading = false
+    private var poked = false
     private var hidden = false
     private var shownRun: String? = null
     private var total = 0
@@ -259,6 +260,17 @@ class CaptureProgressPanel(
 
     private val tick = Runnable { refresh() }
 
+    /** The status changed: say it now, not at the next tick. */
+    fun poke() {
+        if (layout == null) return
+        if (loading) {
+            poked = true
+            return
+        }
+        main.removeCallbacks(tick)
+        refresh()
+    }
+
     private fun refresh() {
         if (layout == null || loading) return
         loading = true
@@ -323,7 +335,8 @@ class CaptureProgressPanel(
                         } else {
                             refreshCount()
                         }
-                        main.postDelayed(tick, 750)
+                        main.postDelayed(tick, if (poked) 0L else 750L)
+                        poked = false
                     }
                 }
             } catch (_: Exception) {
@@ -559,6 +572,7 @@ class CaptureProgressPanel(
         preview.close()
         epoch++
         main.removeCallbacks(tick)
+        poked = false
         selected.clear()
         selecting = false
         shownRun = null
