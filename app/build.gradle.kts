@@ -18,8 +18,8 @@ android {
         applicationId = "vn.ndang.aovcollector"
         minSdk = 30
         targetSdk = 35
-        versionCode = 111
-        versionName = "0.13.80"
+        versionCode = 112
+        versionName = "0.13.81"
         testInstrumentationRunner =
             "vn.ndang.aovcollector.UiSmoke"
     }

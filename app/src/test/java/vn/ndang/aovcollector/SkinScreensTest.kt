@@ -233,6 +233,22 @@ class SkinScreensTest {
         assertNull(SkinScreens.heroName(emptyList()))
     }
 
+    /** The Indonesian game's words, where the owner's phone showed them (19/12/2026, 2400x1080). */
+    @Test
+    fun readsTheIndonesianGamesWords() {
+        val words = listOf(
+            word("Detil", .13, .045, .17, .07),
+            word("Skin", .19, .235, .225, .262),
+            word("Masukkan ke", .08, .952, .13, .972),
+            word("Wishlist", .085, .97, .125, .99)
+        )
+        assertTrue(SkinScreens.heroPage(words))
+        assertEquals("Skin", SkinScreens.skinsTab(words)?.text)
+        assertTrue(SkinScreens.heartAtEdge(words))
+        assertEquals("Tampilan", SkinScreens.skinsTab(listOf(word("Tampilan", .18, .235, .235, .262)))?.text)
+        assertFalse(SkinScreens.heroPage(listOf(word("Skin", .19, .235, .225, .262))))
+    }
+
     @Test fun theEffectLinesAreTakenFromInsideTheList() {
         val words = listOf(
             word("Vũ điệu thướt tha, uyển chuyển", .109, .385, .264, .41),

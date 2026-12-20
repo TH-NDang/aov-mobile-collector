@@ -1,4 +1,17 @@
-# AOV Mobile Collector — v0.13.80
+# AOV Mobile Collector — v0.13.81
+
+## v0.13.81: Chạy Trang bị và Trang phục trên bản Indonesia
+
+Người dùng hỏi ngày 19/12/2026 cách cho app chụp được nhiều khu vực. Chữ của bản Indonesia (`com.garena.game.kgid`) được đọc trên điện thoại người dùng cùng ngày; bố cục giống bản Việt, chữ là tiếng Indonesia và tiếng Anh, bộ đọc chữ Latin hiện có đọc được.
+
+- **Cài đặt nhanh → Bản game** có thêm **Indonesia**. App mở, theo dõi, chụp và đóng game Indonesia thay cho bản Việt.
+- Bản Indonesia mới chạy được **Trang bị** và **Trang phục tướng**. Chọn việc khác thì app báo và không bắt đầu, vì các việc đó còn tìm chữ tiếng Việt.
+- **Trang bị:** game Indonesia ghi "Item" ở nút sảnh, tiêu đề Chuẩn bị, hàng đầu Chuẩn bị và tiêu đề cửa hàng. App nhận Chuẩn bị là tiêu đề có kèm hàng "Item", cửa hàng là tiêu đề không có hàng đó.
+- **Trang phục:** trang tướng "Detil", tab "Skin" ("Tampilan" ở Flowborn), nút tim "Masukkan ke Wishlist" (app vẫn không bao giờ bấm tim), thẻ tướng chưa có ghi "Belum Punya".
+- **Hộp thoại:** "Tap untuk melanjutkan"; nút Terima, Tutup, Lewati, Mengerti, Konfirmasi. Hộp thoại có chữ mua bán hay đăng xuất (Beli, Bayar, Top Up, Voucher, Logout, Keluar, Hapus, Tukar, Setuju) thì app không bao giờ bấm nút xác nhận.
+- Tài khoản Indonesia là tài khoản riêng: thêm trong Tài khoản để bước kiểm tra UID đúng.
+- Chưa chạy trên game Indonesia thật. Thái và Đài Loan chưa làm: app không đọc được chữ Thái và chữ Hán.
+- Kiểm thử: `GameVariantTest`, `ItemScreensTest.readsTheIndonesianGamesWords`, `SkinScreensTest.readsTheIndonesianGamesWords`, `GamePopupsTest.readsTheIndonesianGamesWaysOut`.
 
 ## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm
 

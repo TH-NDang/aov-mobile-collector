@@ -879,12 +879,10 @@ class CollectorService : AccessibilityService() {
 
     private fun appName(p: String) = when (p) {
         packageName -> "AOV Collector"
-        GameVariant.OFFICIAL.packageName -> "Liên Quân chính thức"
-        GameVariant.TEST.packageName -> "Liên Quân máy chủ thử nghiệm"
-        else -> p
+        else -> GameVariant.values().firstOrNull { it.packageName == p }?.appName ?: p
     }
 
-    private fun gameName() = if (variant == GameVariant.TEST) "Liên Quân máy chủ thử nghiệm" else "Liên Quân"
+    private fun gameName() = if (variant == GameVariant.OFFICIAL) "Liên Quân" else variant.appName
 
     /** Appends to the run's events.txt, so pauses and failures can be explained after the run. */
     private fun note(text: String) {
@@ -4102,8 +4100,8 @@ class CollectorService : AccessibilityService() {
         upgradeBuiltIn()
         try {
             val m = readMacro()
-            if (!GameVariant.allows(variant, m.json.optString("collectionMode"))) {
-                status("Sự kiện mã mời chỉ chạy trên Liên Quân chính thức. Đổi Bản game trong Cài đặt nhanh.")
+            GameVariant.refusal(variant, m.json.optString("collectionMode"), m.json.optBoolean("skins"))?.let {
+                status(it)
                 return
             }
             val same = prefs.getString("hash", "") == m.hash
@@ -4208,7 +4206,13 @@ class CollectorService : AccessibilityService() {
                     CrashLog.record(this, "Không ghi được lần chạy vào run.json", e)
                 }
             }
-            note((if (index == 0) "Bắt đầu lượt" else "Tiếp tục") + if (variant == GameVariant.TEST) " · máy chủ thử nghiệm" else "")
+            note(
+                (if (index == 0) "Bắt đầu lượt" else "Tiếp tục") + when (variant) {
+                    GameVariant.OFFICIAL -> ""
+                    GameVariant.TEST -> " · máy chủ thử nghiệm"
+                    else -> " · " + variant.label
+                }
+            )
             smartGameEntry = uiPrefs.getBoolean("smartGameEntry", true)
             if (m.json.optString("collectionMode") == "event-invite") {
                 // EventInviteRunner owns the entire UID-free logout/login lifecycle and

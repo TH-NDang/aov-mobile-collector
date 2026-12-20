@@ -658,9 +658,12 @@ object SkinScreens {
         .maxByOrNull { it.bottom - it.top }?.text?.trim { !it.isLetter() }
         ?.takeIf { it.count { c -> c.isLetter() } >= 2 && it.length <= 32 }
 
+    /** The heart's caption: "Thêm vào d.sách"; "Masukkan ke Wishlist" in the Indonesian game, in two lines. */
+    private val HEART = listOf("themvao", "dsach", "masukkan", "wishlist")
+
     /** Where the "Thêm vào d.sách" heart stands, from its caption: near the edge when the skin has no strip. */
     fun heartX(words: List<GameScreens.Word>): Double? = words.firstOrNull {
-        it.y > .88 && it.x < .40 && GameScreens.plain(it.text).let { p -> p.contains("themvao") || p.contains("dsach") }
+        it.y > .88 && it.x < .40 && GameScreens.plain(it.text).let { p -> HEART.any { p.contains(it) } }
     }?.x
 
     /** The heart stands where the strip would start: the skin has no strip, and the bottom left must not be tapped. */
@@ -669,9 +672,12 @@ object SkinScreens {
     /** The large-card view: its "Share" button under the chosen card. */
     fun cardView(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "share" && it.x < .22 && it.y in 0.66..0.80 }
 
+    /** "Tr.phục"; "Skin" in the Indonesian game, "Tampilan" on Flowborn's page there. */
+    private val SKINS_TAB = setOf("trphuc", "trangphuc", "skin", "tampilan")
+
     /** The "Tr.phục" tab's caption, to tap when the gold line under the tabs could not be read. */
     fun skinsTab(words: List<GameScreens.Word>): GameScreens.Word? = words.firstOrNull {
-        GameScreens.plain(it.text).let { p -> p == "trphuc" || p == "trangphuc" } && it.x < .30 && it.y in 0.20..0.30
+        GameScreens.plain(it.text) in SKINS_TAB && it.x < .30 && it.y in 0.20..0.30
     }
 
     /** A skin animation playing full screen: the page gone but the back arrow, and none of the page's words read. */
@@ -679,7 +685,10 @@ object SkinScreens {
         page.video && !heroPage(words) && skinsTab(words) == null && skinName(words).isBlank()
 
     /** The hero page's own title, "Chi tiết" at the top left, on both of its tabs. */
-    fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) == "chitiet" && it.x < .25 && it.y < .10 }
+    fun heroPage(words: List<GameScreens.Word>) = words.any { GameScreens.plain(it.text) in HERO_TITLE && it.x < .25 && it.y < .10 }
+
+    /** "Chi tiết"; the Indonesian game titles the page "Detil" (its tab says "Detail"). */
+    private val HERO_TITLE = setOf("chitiet", "detil", "detail")
 
     /**
      * The effect list's lines, top to bottom, below the tab captions. A long effect wraps onto a second line that sits

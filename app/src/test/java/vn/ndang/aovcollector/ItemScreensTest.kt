@@ -194,4 +194,20 @@ class ItemScreensTest {
         )
         assertEquals(.9, ItemScreens.lobbyButton(listOf(w("Trang bị", .5, .9)))!!.y, 1e-9)
     }
+
+    /**
+     * The Indonesian game writes "Item" on the lobby button, Chuẩn bị's title, its first row and the shop's title
+     * (screenshots of 19/12/2026): Chuẩn bị is the title with its row, the shop the title without one.
+     */
+    @Test
+    fun readsTheIndonesianGamesWords() {
+        fun w(text: String, x: Double, y: Double) = GameScreens.Word(text, x - .03, y - .015, x + .03, y + .015)
+        val preparation = listOf(w("Item", .15, .056), w("Item", .61, .188), w("Rune", .615, .368))
+        assertTrue(ItemScreens.preparation(preparation))
+        assertFalse(ItemScreens.shopTitle(preparation))
+        val shop = listOf(w("Item", .146, .056), w("Attack", .095, .347), w("Magic", .094, .447))
+        assertTrue(ItemScreens.shopTitle(shop))
+        assertFalse(ItemScreens.preparation(shop))
+        assertEquals(.418, ItemScreens.lobbyButton(listOf(w("Item", .418, .927)))!!.x, 1e-9)
+    }
 }

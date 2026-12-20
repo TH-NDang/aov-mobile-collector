@@ -530,15 +530,22 @@ object ItemScreens {
         return count
     }
 
-    /** Chuẩn bị: its title at the top left and its "Trang bị" row. */
-    fun preparation(words: List<GameScreens.Word>) = words.any { it.plain == "chuanbi" && it.x < .4 && it.y < .12 } &&
-        words.any { it.plain == "trangbi" && it.x in .50..0.80 && it.y in .12..0.26 }
+    /**
+     * "Trang bị" in Vietnamese. The Indonesian game writes "Item" for the lobby button, the shop's title, Chuẩn bị's
+     * title and its first row alike (screenshots of 19/12/2026), so a title alone does not tell Chuẩn bị from the shop.
+     */
+    private val ITEMS = setOf("trangbi", "item")
+
+    /** Chuẩn bị ("Item" in Indonesian): its title at the top left and its "Trang bị" row. */
+    fun preparation(words: List<GameScreens.Word>) =
+        words.any { (it.plain == "chuanbi" || it.plain in ITEMS) && it.x < .4 && it.y < .12 } &&
+            words.any { it.plain in ITEMS && it.x in .50..0.80 && it.y in .12..0.26 }
 
     /** The lobby's "Trang bị" button at the bottom, which opens Chuẩn bị. */
-    fun lobbyButton(words: List<GameScreens.Word>) = words.firstOrNull { it.plain == "trangbi" && it.y > .70 && it.right - it.left < .2 }
+    fun lobbyButton(words: List<GameScreens.Word>) = words.firstOrNull { it.plain in ITEMS && it.y > .70 && it.right - it.left < .2 }
 
-    /** The shop's own title "Trang bị" at the top left. */
-    fun shopTitle(words: List<GameScreens.Word>) = words.any { it.plain == "trangbi" && it.x < .25 && it.y < .10 }
+    /** The shop's own title "Trang bị" at the top left; in Indonesian it is Chuẩn bị's title too, without its row. */
+    fun shopTitle(words: List<GameScreens.Word>) = words.any { it.plain in ITEMS && it.x < .25 && it.y < .10 } && !preparation(words)
 
     /** The chosen item's name at the top of the right panel. */
     fun itemName(words: List<GameScreens.Word>): String = words.filter { it.x > .78 && it.y in .31..0.385 && it.right - it.left < .25 }
