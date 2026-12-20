@@ -1,14 +1,15 @@
-# AOV Mobile Collector — v0.13.81
+# AOV Mobile Collector — v0.13.83
 
-## v0.13.81: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn
+## v0.13.83: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn
 
 Người dùng ngày 20/12/2026: phần tiến trình ảnh chưa được làm lại như bảng mới.
 
 - **Hộp Ảnh:** mở bằng nút ảnh trên bảng, nằm cạnh bảng như hộp danh sách việc, cùng màu, đi theo khi kéo bảng. Đầu hộp ghi "Ảnh" và số ảnh của lượt, × đóng. Ảnh mới nhất ở trên, hai ảnh một hàng, dưới mỗi ảnh là tên (violet-1) và phần đã chụp (Chiêu 1 · Chi tiết). Ảnh đang lưu, lỗi hay đã bị xóa hiện chữ trạng thái thay cho ảnh.
 - **Chân hộp:** hai dòng cố định ghi việc lượt đang làm, ảnh gốc đã chép, ZIP hay Drive đang làm; bỏ dòng thời gian vì bảng đã ghi thời gian chạy và còn lại. **Chọn** (hoặc nhấn giữ một ảnh) bật chọn: chân hộp còn **Tất cả**, **Xong**, **Lưu ZIP**, đầu hộp ghi "Đã chọn N".
 - Hộp không kéo riêng nữa; bảng thu gọn thì hộp giữ chỗ cũ. Hộp ảnh và hộp bên cạnh không mở cùng lúc.
-- **Ảnh lớn:** ảnh đầy màn hình, nền đen. Thanh trên có ×, "3 / 12", tên ảnh, icon thu nhỏ, phóng to, sao chép; ‹ › ở hai bên. Chạm ảnh để ẩn hay hiện các nút. Bỏ dòng hướng dẫn dài dưới ảnh.
-- Kiểm thử: `QuickSettingsSmoke` kiểm dòng trạng thái giữ đúng hai dòng; `UiSmoke` vẫn đi qua mở ảnh, phóng to, trước/sau, chép, chọn hai ảnh rồi lưu ZIP, xoay màn hình, ẩn khi macro chạm game.
+- **Ảnh lớn:** ảnh đầy màn hình, cả phần cạnh camera, nền đen. Thanh trên có ×, "3 / 12", tên ảnh, icon thu nhỏ, phóng to, sao chép, trên một dải tối để chữ dễ đọc; ‹ › ở hai bên. ‹ › đi theo thứ tự trong hộp: ảnh đầu hộp (mới nhất) là 1 / N. Chạm ảnh để ẩn hay hiện các nút. Bỏ dòng hướng dẫn dài dưới ảnh.
+- Khi hộp Ảnh mở, thông báo nhỏ của app (như "Đã lưu ảnh") không hiện nữa vì sẽ bị hộp che; chân hộp đã ghi điều đó.
+- Kiểm thử: `QuickSettingsSmoke` kiểm dòng trạng thái giữ đúng hai dòng; `UiSmoke` vẫn đi qua mở ảnh, phóng to, ‹ sang ảnh mới hơn rồi › về lại, chép, chọn hai ảnh rồi lưu ZIP, xoay màn hình, ẩn khi macro chạm game.
 
 ## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm
 

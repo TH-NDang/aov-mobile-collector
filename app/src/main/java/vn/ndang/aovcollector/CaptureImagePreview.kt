@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -68,20 +69,41 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
         box.addView(zoom, FrameLayout.LayoutParams(-1, -1))
         val message = Ui.text(c, "Đang mở ảnh…", 13f, Ui.muted).apply { gravity = Gravity.CENTER }
         box.addView(message, FrameLayout.LayoutParams(-1, -1))
-        val bars = ArrayList<View>()
+        // A dark wash over the photo's top edge, so the bar's words read on any picture.
+        val scrim = View(c).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(235, 0, 0, 0), Color.argb(170, 0, 0, 0), Color.TRANSPARENT)
+            )
+        }
+        box.addView(scrim, FrameLayout.LayoutParams(-1, dp(112), Gravity.TOP))
+        // The buttons keep clear of the camera cutout and the bars; the photo and the wash go under them.
+        val controls = FrameLayout(c)
+        box.addView(controls, FrameLayout.LayoutParams(-1, -1))
+        box.setOnApplyWindowInsetsListener { _, insets ->
+            val keep = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            controls.setPadding(keep.left, keep.top, keep.right, keep.bottom)
+            insets
+        }
+        val bars = arrayListOf<View>(scrim)
         val top = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(8), dp(16))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.argb(190, 0, 0, 0), Color.TRANSPARENT))
+            setPadding(dp(4), dp(4), dp(8), dp(4))
         }
         top.addView(Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng ảnh lớn") { close() }, LinearLayout.LayoutParams(dp(60), dp(48)))
         val place = Ui.stack(c).apply { setPadding(dp(4), 0, dp(8), 0) }
-        place.addView(Ui.text(c, "${position + 1} / ${gallery.size}", 14f, Ui.ink, true).apply { setPadding(0, 0, 0, 0) })
         place.addView(
-            Ui.text(c, entry.name + "  " + CaptureHistory.description(entry.path), 12f, Ui.muted).apply {
+            Ui.text(c, "${position + 1} / ${gallery.size}", 15f, Color.WHITE, true).apply {
+                setPadding(0, 0, 0, 0)
+                setShadowLayer(dp(3).toFloat(), 0f, 1f, Color.BLACK)
+            }
+        )
+        place.addView(
+            Ui.text(c, entry.name + "  " + CaptureHistory.description(entry.path), 13f, Color.rgb(214, 215, 219)).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, 0, 0, 0)
+                setShadowLayer(dp(3).toFloat(), 0f, 1f, Color.BLACK)
             }
         )
         top.addView(place, LinearLayout.LayoutParams(0, -2, 1f))
@@ -120,7 +142,7 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
                 }
             }
         }
-        box.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         bars += top
 
         fun side(icon: Int, label: String, to: Int, gravity: Int) {
@@ -132,7 +154,7 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
                 )
                 visibility = if (to in gallery.indices) View.VISIBLE else View.INVISIBLE
             }
-            box.addView(
+            controls.addView(
                 b,
                 FrameLayout.LayoutParams(dp(48), dp(48), gravity or Gravity.CENTER_VERTICAL).apply {
                     setMargins(dp(10), 0, dp(10), 0)
@@ -147,20 +169,25 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
             bars.forEach { bar ->
                 bar.visibility = when {
                     !show -> View.INVISIBLE
-                    bar === top -> View.VISIBLE
+                    bar === top || bar === scrim -> View.VISIBLE
                     bar.contentDescription == "Ảnh trước" -> if (position > 0) View.VISIBLE else View.INVISIBLE
                     else -> if (position + 1 < gallery.size) View.VISIBLE else View.INVISIBLE
                 }
             }
         }
-        // MATCH_PARENT uses the usable display area, including landscape navigation-bar insets.
+        // The whole screen, the camera cutout and the bars' places too, so no game shows at an edge (seen on a phone
+        // held sideways: the strip by the camera stayed open).
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
         wm.addView(box, p)
         frame = box
         params = p

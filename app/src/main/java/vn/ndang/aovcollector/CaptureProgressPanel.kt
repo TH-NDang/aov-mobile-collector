@@ -195,16 +195,17 @@ class CaptureProgressPanel(
         body.addView(empty, FrameLayout.LayoutParams(-1, -1))
         column.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         column.addView(Ui.divider(c))
-        // Foot: what the run does now, Chọn; while picking: Tất cả, Xong, Lưu ZIP.
+        // Foot: what the run does now, Chọn; while picking: Tất cả, Xong, Lưu ZIP. Its edges line up with the photos'
+        // (the rows' padding and a cell's margin).
         val foot = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(10), dp(8))
+            setPadding(dp(13), dp(8), dp(13), dp(8))
         }
         status = Ui.text(c, "", 12f, Ui.muted).apply {
             setLines(2)
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1f)
-            setPadding(0, 0, dp(8), 0)
+            setPadding(dp(2), 0, dp(8), 0)
             contentDescription = "Trạng thái tiến trình ảnh"
         }
         foot.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
@@ -215,7 +216,8 @@ class CaptureProgressPanel(
                 textSize = 13f
                 maxLines = 1
                 setPadding(dp(12), 0, dp(12), 0)
-                foot.addView(this, LinearLayout.LayoutParams(-2, dp(44)).apply { leftMargin = dp(6) })
+                // Tất cả comes first while picking, at the left edge of the photos.
+                foot.addView(this, LinearLayout.LayoutParams(-2, dp(44)).apply { leftMargin = if (foot.childCount > 1) dp(6) else 0 })
             }
         allButton = action("Tất cả", "Chọn tất cả ảnh đang hiện", false) {
             val available = displayed.filter { it.state == "saved" }
@@ -353,7 +355,7 @@ class CaptureProgressPanel(
         null
     }
 
-    /** [entries] oldest first, as the large view steps through them; shown newest first. */
+    /** [entries] oldest first, as the history keeps them; shown newest first. */
     private fun render(entries: List<CaptureHistory.Entry>, thumbs: List<Bitmap?>) {
         displayed = entries
         displayedThumbs = thumbs
@@ -391,11 +393,12 @@ class CaptureProgressPanel(
             render(displayed, displayedThumbs)
         }
 
+        // The large view steps through the photos in the order the box shows them.
         fun open() {
             if (selecting) {
                 pick()
             } else if (saved) {
-                preview.show(displayed, e.order)
+                preview.show(displayed.asReversed(), e.order)
             }
         }
         val cell = Ui.stack(c).apply {
@@ -444,12 +447,15 @@ class CaptureProgressPanel(
                     contentDescription = "Chọn ${e.name}"
                     isEnabled = saved
                     isChecked = picked
-                    buttonTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-                    background = Ui.shape(Color.argb(150, 0, 0, 0), dp(18))
+                    buttonDrawable = roundCheck()
+                    buttonTintList = null
+                    background = null
                     setPadding(0, 0, 0, 0)
+                    minimumWidth = 0
+                    minimumHeight = 0
                     setOnCheckedChangeListener { _, _ -> pick() }
                 },
-                FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.START).apply { setMargins(dp(4), dp(4), 0, 0) }
+                FrameLayout.LayoutParams(dp(CHECK_DP), dp(CHECK_DP), Gravity.TOP or Gravity.START).apply { setMargins(dp(6), dp(6), 0, 0) }
             )
         }
         cell.addView(frame, LinearLayout.LayoutParams(-1, -2))
@@ -468,6 +474,27 @@ class CaptureProgressPanel(
             }
         )
         return cell
+    }
+
+    /** A round tick: a white ring on a dark wash, filled white with a dark tick once picked. */
+    private fun roundCheck(): android.graphics.drawable.Drawable {
+        val size = dp(CHECK_DP)
+
+        fun ring(fill: Int, stroke: Int) = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            setStroke(dp(2), stroke)
+            setSize(size, size)
+        }
+        val tick = checkNotNull(c.getDrawable(R.drawable.ic_panel_check)).mutate().apply { setTint(Color.rgb(17, 18, 22)) }
+        val on = android.graphics.drawable.LayerDrawable(arrayOf(ring(Color.WHITE, Color.WHITE), tick)).apply {
+            val inset = dp(5)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), on)
+            addState(intArrayOf(), ring(Color.argb(110, 0, 0, 0), Color.WHITE))
+        }
     }
 
     private fun refreshCount() {
@@ -572,5 +599,8 @@ class CaptureProgressPanel(
 
         /** A box this wide takes three photos to a row. */
         const val WIDE_DP = 420
+
+        /** The round tick on a photo while picking. */
+        const val CHECK_DP = 26
     }
 }

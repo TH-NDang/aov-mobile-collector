@@ -4049,7 +4049,8 @@ class CollectorService : AccessibilityService() {
     private fun status(s: String) {
         lastStatus = s
         refreshPanel()
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+        // The photo box says it in its foot; a toast would show half under the box.
+        if (captureProgress.view == null) Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     }
 
     private fun ready(m: Macro): Boolean {
