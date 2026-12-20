@@ -1,4 +1,14 @@
-# AOV Mobile Collector — v0.13.80
+# AOV Mobile Collector — v0.13.81
+
+## v0.13.81: Hộp ảnh của lượt cạnh bảng nổi, xem ảnh lớn gọn hơn
+
+Người dùng ngày 20/12/2026: phần tiến trình ảnh chưa được làm lại như bảng mới.
+
+- **Hộp Ảnh:** mở bằng nút ảnh trên bảng, nằm cạnh bảng như hộp danh sách việc, cùng màu, đi theo khi kéo bảng. Đầu hộp ghi "Ảnh" và số ảnh của lượt, × đóng. Ảnh mới nhất ở trên, hai ảnh một hàng, dưới mỗi ảnh là tên (violet-1) và phần đã chụp (Chiêu 1 · Chi tiết). Ảnh đang lưu, lỗi hay đã bị xóa hiện chữ trạng thái thay cho ảnh.
+- **Chân hộp:** hai dòng cố định ghi việc lượt đang làm, ảnh gốc đã chép, ZIP hay Drive đang làm; bỏ dòng thời gian vì bảng đã ghi thời gian chạy và còn lại. **Chọn** (hoặc nhấn giữ một ảnh) bật chọn: chân hộp còn **Tất cả**, **Xong**, **Lưu ZIP**, đầu hộp ghi "Đã chọn N".
+- Hộp không kéo riêng nữa; bảng thu gọn thì hộp giữ chỗ cũ. Hộp ảnh và hộp bên cạnh không mở cùng lúc.
+- **Ảnh lớn:** ảnh đầy màn hình, nền đen. Thanh trên có ×, "3 / 12", tên ảnh, icon thu nhỏ, phóng to, sao chép; ‹ › ở hai bên. Chạm ảnh để ẩn hay hiện các nút. Bỏ dòng hướng dẫn dài dưới ảnh.
+- Kiểm thử: `QuickSettingsSmoke` kiểm dòng trạng thái giữ đúng hai dòng; `UiSmoke` vẫn đi qua mở ảnh, phóng to, trước/sau, chép, chọn hai ảnh rồi lưu ZIP, xoay màn hình, ẩn khi macro chạm game.
 
 ## v0.13.80: Sửa hai lỗi thấy khi thử trên điện thoại, chữ của máy chủ thử nghiệm
 
@@ -740,11 +750,11 @@ App thử nghiệm Android 11+ để chụp dữ liệu menu Liên Quân VN bằ
 3. Mở danh sách macro trên bảng nổi; tìm tên có dấu hoặc không dấu.
 4. Chọn **Lấy thông tin tướng**, rồi chọn cách lấy: **Danh sách tướng** (**Tất cả tướng**, hoặc **Các tướng chọn**: dán danh sách tên dạng chữ, tick tên đã lưu hoặc gõ tên) hoặc **Tướng đang mở**. Với Danh sách tướng, app tự mở Liên Quân, đóng popup sự kiện và vào danh sách tướng.
 5. Bấm **Chạy**. Nút đổi thành **Tạm dừng**, rồi **Tiếp tục**. **Dừng** kết thúc lượt và giữ ảnh.
-6. **Chụp** lưu ảnh thủ công. Nút **Ảnh** có icon lịch sử mở bảng tiến trình bên phải: ảnh thu nhỏ của lượt hiện tại theo thứ tự, tên như violet-1, violet-2, trạng thái đang lưu/đã lưu/lỗi và tiến độ ảnh gốc, Drive. Bấm ảnh để mở lớn, dùng Trước/Sau hoặc vuốt để đổi ảnh, +/− hoặc chụm hai ngón để phóng to. Chép ảnh để dán sang app khác. Chọn nhiều ảnh → Xuất để lưu ZIP. Kéo tiêu đề để di chuyển, × để đóng riêng. Bảng có ước lượng thời gian từ các lượt đã hoàn tất cùng tác vụ. [Chi tiết bảng tiến trình](docs/CAPTURE_PROGRESS.md). **Về app** tạm dừng và mở lịch sử. **Đóng** tạm dừng và ẩn bảng. Dấu **−** thu gọn, vẫn chạy.
+6. **Chụp** lưu ảnh thủ công. Nút ảnh trên bảng mở hộp **Ảnh** cạnh bảng: ảnh của lượt hiện tại, mới nhất ở trên, tên như violet-1, violet-2, ảnh đang lưu hay lỗi, và ở chân hộp việc đang làm, ảnh gốc, Drive. Bấm ảnh để mở lớn, dùng ‹ › hoặc vuốt để đổi ảnh, icon phóng to/thu nhỏ hoặc chụm hai ngón. Icon sao chép để dán sang app khác. **Chọn** nhiều ảnh → **Lưu ZIP**. × đóng hộp. [Chi tiết hộp ảnh](docs/CAPTURE_PROGRESS.md). **Về app** tạm dừng và mở lịch sử. **Đóng** tạm dừng và ẩn bảng. Dấu **−** thu gọn, vẫn chạy.
 7. Trong lịch sử, mở thư mục để xem ảnh; bấm **Chọn** hoặc nhấn giữ để chọn nhiều, **Lưu ZIP** hoặc **Xóa**. Menu từng mục có đổi tên. File ZIP lưu ra chứa các ZIP nhỏ dưới 450 MB, xếp theo chữ cái.
 8. **Nhập** trên header nhận ZIP đã xuất (cả dạng ZIP chứa ZIP nhỏ lẫn ZIP cũ) hoặc macro JSON. Macro JSON xuất hiện trong ô tìm của bảng nổi.
 
-Nền bảng nổi bán trong suốt, có thể kéo ở thanh tiêu đề. Bảng tự ẩn khi chụp để không dính vào ảnh. Xuất ZIP trước khi gỡ app vì gỡ app sẽ xóa ảnh nội bộ.
+Bảng nổi kéo được ở tay nắm trên cùng; các hộp mở cạnh bảng đi theo. Bảng và hộp tự ẩn khi chụp để không dính vào ảnh. Lưu ZIP trước khi gỡ app vì gỡ app sẽ xóa ảnh nội bộ.
 
 ## Build
 Android SDK 35, JDK 17, Gradle 8.9:

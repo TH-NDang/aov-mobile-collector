@@ -484,9 +484,9 @@ class CollectorService : AccessibilityService() {
     private val panelTrash by lazy { PanelDragTrash(this, wm) }
     internal val panelTrashView: View? get() = panelTrash.view
     private val captureProgress by lazy {
-        CaptureProgressPanel(this, { swallowed = true }, { exportCaptureHistory(it) }) {
-            runId.ifBlank { manualRunId } to
-                listOf(lastStatus, timingSummary()).filter { it.isNotBlank() }.joinToString("\n")
+        // The panel already shows the time taken and left; the box says what the run does now.
+        CaptureProgressPanel(this, ::panelBox, ::panelFrameTop, { swallowed = true }, { exportCaptureHistory(it) }) {
+            runId.ifBlank { manualRunId } to lastStatus
         }
     }
     internal val captureProgressView: View? get() = captureProgress.view
@@ -718,20 +718,6 @@ class CollectorService : AccessibilityService() {
         m.json.optBoolean("directSkills"),
         m.json.optBoolean("skins")
     )
-
-    private fun timingSummary(): String {
-        val m = selected() ?: return ""
-        val estimate = RunTimes.get(uiPrefs, RunTimes.task(m.timingHash)) ?: return "Ước lượng: cần một lượt hoàn tất trước"
-        val matching = prefs.getString("hash", "") == m.hash
-        if (matching && (stopped || index >= m.steps.length())) return ""
-        val spent = if (matching) elapsed() / 1000.0 else 0.0
-        val learned = "theo ${RunTimes.taskSamples(uiPrefs,m.timingHash).size} lượt gần đây"
-        return when {
-            spent <= 0 -> "Ước tính thu thập ~${clock((estimate * 1000).toLong())} · $learned"
-            spent < estimate -> "Đã chạy ${clock((spent * 1000).toLong())} · còn ~${clock(((estimate - spent) * 1000).toLong())} · $learned"
-            else -> "Đã chạy ${clock((spent * 1000).toLong())} · lâu hơn các lượt trước"
-        }
-    }
 
     /** Time the way into the game took in this run, from its start; part of no hero. */
     private var entryMs = 0L
@@ -1288,6 +1274,7 @@ class CollectorService : AccessibilityService() {
                         if (layout.isAttachedToWindow) wm.updateViewLayout(layout, params)
                         // The box keeps beside the panel, on whichever side has room.
                         sideSheet?.place()
+                        captureProgress.place()
                         true
                     }
                     MotionEvent.ACTION_UP -> {
@@ -1358,7 +1345,12 @@ class CollectorService : AccessibilityService() {
         }
         if (shielded || calibrationEditor != null) layout.visibility = View.INVISIBLE
         // A box under or over the panel (phone held upright) follows the panel's height as its lines come and go.
-        layout.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) sideSheet?.place() }
+        layout.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
+            if (b - t != ob - ot) {
+                sideSheet?.place()
+                captureProgress.place()
+            }
+        }
         try {
             wm.addView(layout, params)
         } catch (e: Exception) {
@@ -1383,6 +1375,7 @@ class CollectorService : AccessibilityService() {
         }
         refreshPanel()
         sideSheet?.place()
+        captureProgress.place()
     }
 
     /** The panel's main button: Chạy, Tạm dừng, Tiếp tục, or a new run once one ended. */
@@ -1737,29 +1730,26 @@ class CollectorService : AccessibilityService() {
         sheet.open(SideSheet.Page(RUN_ACCOUNT_TITLE, body, "Chạy", onPrimary = { run() }))
     }
 
+    /** The open panel's window, for the boxes beside it; null when it is folded or not shown. */
+    private fun panelBox(): android.graphics.Rect? {
+        val shown = panel
+        return panelParams?.takeIf { shown != null && !compact }?.let {
+            // Before its first layout the panel's height is not known: about the height of a ready panel.
+            val h = shown?.height?.takeIf { it > 0 } ?: dp(260)
+            android.graphics.Rect(it.x, it.y, it.x + it.width, it.y + h)
+        }
+    }
+
+    /** Where y = 0 of the panel's window is on the screen; null when it is folded or not shown. */
+    private fun panelFrameTop(): Int? {
+        val shown = panel?.takeIf { it.isAttachedToWindow && !compact } ?: return null
+        val p = panelParams ?: return null
+        return IntArray(2).also { shown.getLocationOnScreen(it) }[1] - p.y
+    }
+
     /** The box beside the panel; made on first use, hidden like the panel while the macro touches the game. */
     private val sheet: SideSheet
-        get() = sideSheet ?: SideSheet(
-            this,
-            {
-                val shown = panel
-                panelParams?.takeIf { shown != null && !compact }?.let {
-                    // Before its first layout the panel's height is not known: about the height of a ready panel.
-                    val h = shown?.height?.takeIf { it > 0 } ?: dp(260)
-                    android.graphics.Rect(it.x, it.y, it.x + it.width, it.y + h)
-                }
-            },
-            {
-                val shown = panel?.takeIf { it.isAttachedToWindow && !compact }
-                val p = panelParams
-                if (shown == null || p == null) {
-                    null
-                } else {
-                    IntArray(2).also { shown.getLocationOnScreen(it) }[1] - p.y
-                }
-            },
-            { swallowed = true }
-        ) { refreshPanel() }.also {
+        get() = sideSheet ?: SideSheet(this, ::panelBox, ::panelFrameTop, { swallowed = true }) { refreshPanel() }.also {
             sideSheet = it
             it.shield(shielded || calibrationEditor != null)
         }
