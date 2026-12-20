@@ -263,8 +263,38 @@ class SkinScreensTest {
     }
 
     @Test fun theIconsMarkIsLeftOutOfAnEffectLine() {
-        val words = listOf(word("&Efek Kupu-Kupu", .095, .385, .2, .41), word("+ Hiệu ứng mới", .109, .468, .27, .495))
-        assertEquals(listOf("Efek Kupu-Kupu", "+ Hiệu ứng mới"), SkinScreens.effects(words))
+        fun line(text: String) = SkinScreens.effects(listOf(word(text, .095, .385, .2, .41)))
+        assertEquals(listOf("Efek Kupu-Kupu"), line("&Efek Kupu-Kupu"))
+        assertEquals(listOf("Efek Suara Eksklusif"), line("JEfek Suara Eksklusif"))
+        assertEquals(listOf("Aksi Lobi Eksklusif"), line("2Aksi Lobi Eksklusif"))
+        assertEquals(listOf("Zirah Blood Warrior"), line("M Zirah Blood Warrior"))
+        for (kept in listOf("+ Hiệu ứng mới", "MVP Eksklusif", "Hiệu ứng quang ảnh", "4K Ultra")) assertEquals(listOf(kept), line(kept))
+    }
+
+    /** Flowborn's guide in the Indonesian game, boxes from the user's screenshots of 20/12/2026 (2400x1080). */
+    @Test fun flowbornsGuideIsToldAndClosedByLanjut() {
+        fun px(text: String, l: Int, t: Int, r: Int, b: Int) = word(text, l / 2400.0, t / 1080.0, r / 2400.0, b / 1080.0)
+        val title = px("- Pembuatan Karakter 2D -", 954, 76, 1447, 118)
+        val page = listOf(px("Flowborn", 1786, 331, 2014, 376), px("Wardrobe", 173, 1023, 287, 1045))
+        val second = page + title + px("You can view and use it within the game after saving", 839, 762, 1560, 796)
+        assertTrue(SkinScreens.guide(second))
+        assertNull(SkinScreens.guideButton(second))
+        val third = page + title + px("Lanjut", 1149, 964, 1251, 1001)
+        assertTrue(SkinScreens.guide(third))
+        assertEquals(1200.0 / 2400, SkinScreens.guideButton(third)!!.x, 1e-9)
+        assertFalse(SkinScreens.guide(page))
+    }
+
+    /** A list of eight lines and more covers the tabs: its first line is near y .25, the captions' height (20/12/2026). */
+    @Test fun aLongListsFirstLineIsKeptAndTheCaptionsAreNot() {
+        val words = listOf(
+            word("Chi tiết", .098, .232, .14, .262),
+            word("Skin", .187, .232, .23, .262),
+            word("Pose Kemenangan Eksklusif", .109, .245, .27, .272),
+            word("Efek Suara Eksklusif", .109, .30, .25, .327)
+        )
+        assertEquals(listOf("Pose Kemenangan Eksklusif", "Efek Suara Eksklusif"), SkinScreens.effects(words))
+        assertFalse(SkinScreens.listed(words.take(2)))
     }
 
     @Test fun theEffectLinesAreTakenFromInsideTheList() {

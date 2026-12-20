@@ -1,6 +1,8 @@
-# AOV Mobile Collector — v0.13.82
+# AOV Mobile Collector — v0.13.84
 
-## v0.13.82: Sửa lỗi khi chạy thử trên game Indonesia
+## v0.13.84: Sửa lỗi khi chạy thử trên game Indonesia
+
+Số bản nhảy qua 0.13.83 (đã dùng cho nhánh giao diện) để cài đè lên điện thoại mà không phải hạ bản.
 
 Chạy thử v0.13.81 trên điện thoại người dùng ngày 20/12/2026: Trang bị tab Công đủ 32 món, Trang phục Krixi đủ 16 bộ. Các lỗi gặp được sửa:
 
@@ -8,8 +10,10 @@ Chạy thử v0.13.81 trên điện thoại người dùng ngày 20/12/2026: Tra
 - **Trang phục:** bộ chưa tải hình (nền tím trơn, như Dimension Breaker của Valhein) không còn bị coi là danh sách hiệu ứng đang mở. Hai mép của danh sách thật cùng một màu; nền trơn thì khác màu.
 - **Trang bị:** nút "Item" ở sảnh vẫn được nhận khi biểu tượng bên cạnh bị đọc thành một hai ký tự, hoặc chữ bị đọc sai ("ltem", "Itern"). Không thấy đường vào cửa hàng thì app ghi lại chữ đọc được ở đáy màn hình.
 - Mô tả trang bị chụp tối đa 14 ảnh thay vì 9: mô tả tiếng Indonesia dài hơn.
-- Dòng hiệu ứng bỏ ký tự lạ do biểu tượng để lại ở đầu dòng ("&Efek Kupu-Kupu").
-- Kiểm thử: `GameVariantTest.theIndonesianGameKeepsTheAccountItIsOn`, `ItemScreensTest.theLobbyButtonIsFoundThroughItsIconAndMisreadLetters`, `SkinScreensTest.aPlainNavyPictureIsNotTheEffectList`, `SkinScreensTest.theIconsMarkIsLeftOutOfAnEffectLine`.
+- Dòng hiệu ứng bỏ ký tự lạ do biểu tượng để lại ở đầu dòng ("&Efek Kupu-Kupu", "JEfek Suara", "2Aksi Lobi", "M Zirah").
+- Danh sách hiệu ứng từ tám dòng trở lên che cả hai tab và bắt đầu cao hơn: app đọc từ ngang hàng tab, bỏ chữ của hai tab, nên không mất dòng đầu nữa (lần thử thứ hai: Valhein 12-14, Zanis 10-11 thiếu dòng đầu).
+- **Flowborn:** lần đầu mở trang Flowborn, game Indonesia hiện bảng hướng dẫn "Pembuatan Karakter 2D" ba trang che nút quay lại. App bấm ">" sang trang rồi "Lanjut" để đóng bảng (tối đa 6 lần), rồi mới bỏ qua Flowborn như trước.
+- Kiểm thử: `SkinScreensTest.flowbornsGuideIsToldAndClosedByLanjut`, `GameVariantTest.theIndonesianGameKeepsTheAccountItIsOn`, `ItemScreensTest.theLobbyButtonIsFoundThroughItsIconAndMisreadLetters`, `SkinScreensTest.aPlainNavyPictureIsNotTheEffectList`, `SkinScreensTest.theIconsMarkIsLeftOutOfAnEffectLine`, `SkinScreensTest.aLongListsFirstLineIsKeptAndTheCaptionsAreNot`.
 
 ## v0.13.81: Chạy Trang bị và Trang phục trên bản Indonesia
 

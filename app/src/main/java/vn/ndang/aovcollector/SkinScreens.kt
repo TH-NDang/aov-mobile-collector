@@ -130,8 +130,12 @@ object SkinScreens {
     private const val LIST_RIGHT = .292
     private const val LIST_BOTTOM = .845
 
-    /** The list's lines start under the tab captions (y .246), however many effects the panel holds. */
-    private const val LIST_TOP = .29
+    /**
+     * The list's lines start under the tab captions (y .246) when it is short; a list of eight lines and more covers
+     * the tabs and starts near y .25 (Valhein's and Zanis's skins in the Indonesian game, 20/12/2026). So the lines are
+     * read from just over the captions, and the captions themselves are left out by their words ([TAB_CAPTIONS]).
+     */
+    private const val LIST_TOP = .235
 
     /** A line closer than this share of its height under the one before is that effect's wrapped end. */
     private const val WRAP = .5
@@ -650,8 +654,28 @@ object SkinScreens {
      * list's lines start, right of their icons, each with a few letters.
      */
     fun listed(effects: List<GameScreens.Word>) = effects.count {
-        it.left in LINE_START_LEFT..LINE_START_RIGHT && it.y in LIST_TOP..LIST_BOTTOM && it.text.count { c -> c.isLetter() } >= 6
+        it.left in LINE_START_LEFT..LINE_START_RIGHT && inList(it) && it.text.count { c -> c.isLetter() } >= 6
     } >= 2
+
+    /** A line inside the list's height that is not one of the tab captions over it. */
+    private fun inList(word: GameScreens.Word) = word.y in LIST_TOP..LIST_BOTTOM && GameScreens.plain(word.text) !in TAB_CAPTIONS
+
+    /**
+     * Flowborn's page shows a guide of three slides the first time it opens in the Indonesian game, "Pembuatan Karakter
+     * 2D", over the dimmed page (the user's phone, 20/12/2026): its title at the top middle, a gold ">" at the right to
+     * the next slide, and on the last slide a blue "Lanjut" button at the bottom middle that closes it. The game's back
+     * arrow is dimmed under it, so the way back to the hero list waits for it to close.
+     */
+    fun guide(words: List<GameScreens.Word>) =
+        words.any { GameScreens.plain(it.text).contains("pembuatankarakter") && it.y < .15 && it.x in .30..0.70 }
+
+    /** The guide's last slide: its "Lanjut" button, which closes it. */
+    fun guideButton(words: List<GameScreens.Word>) =
+        words.firstOrNull { GameScreens.plain(it.text) == "lanjut" && it.y > .80 && it.x in .35..0.65 }
+
+    /** The guide's gold ">" to its next slide (1941, 485 of 2400x1080). */
+    const val GUIDE_NEXT_X = 1941.0 / 2400
+    const val GUIDE_NEXT_Y = 485.0 / 1080
 
     /** A hero whose skins are in a wardrobe of its own, not on the "Tr.phục" grid: its name when on screen. */
     fun ownWardrobe(words: List<GameScreens.Word>): String? =
@@ -698,15 +722,34 @@ object SkinScreens {
     /** "Chi tiết"; the Indonesian game titles the page "Detil" (its tab says "Detail"). */
     private val HERO_TITLE = setOf("chitiet", "detil", "detail")
 
-    /** A line without the mark its icon left before it: "&Efek Kupu-Kupu" is "Efek Kupu-Kupu" (20/12/2026). */
-    private fun effectLine(text: String) = text.trim().trimStart { !it.isLetterOrDigit() && it !in "+-(\"'" }.trim()
+    /** The two tab captions over the list's top, in both games. */
+    private val TAB_CAPTIONS get() = HERO_TITLE + SKINS_TAB
+
+    /**
+     * A line without the mark its icon left before it: "&Efek Kupu-Kupu" is "Efek Kupu-Kupu", and the icon read as a
+     * letter or digit goes too: "JEfek Suara", "2Aksi Lobi", "M Zirah Blood Warrior" (Indonesian game, 20/12/2026).
+     */
+    private fun effectLine(text: String): String {
+        val line = text.trim().trimStart { !it.isLetterOrDigit() && it !in "+-(\"'" }.trim()
+        return when {
+            ICON_LETTER.containsMatchIn(line) -> line.substring(1)
+            ICON_WORD.containsMatchIn(line) -> line.substring(1).trim()
+            else -> line
+        }
+    }
+
+    /** One letter or digit stuck before a capitalised word ("JEfek", "2Aksi"); "MVP" or "4K" are left alone. */
+    private val ICON_LETTER = Regex("^[\\p{L}\\p{N}](?=\\p{Lu}\\p{Ll})")
+
+    /** One letter or digit alone before a capitalised word ("M Zirah"). */
+    private val ICON_WORD = Regex("^[\\p{L}\\p{N}] (?=\\p{Lu}\\p{Ll})")
 
     /**
      * The effect list's lines, top to bottom, below the tab captions. A long effect wraps onto a second line that sits
      * closer under the first than the next effect does: the two are joined.
      */
     fun effects(words: List<GameScreens.Word>): List<String> {
-        val lines = words.filter { it.left >= LIST_LEFT && it.right <= LIST_RIGHT && it.y in LIST_TOP..LIST_BOTTOM && it.text.isNotBlank() }
+        val lines = words.filter { it.left >= LIST_LEFT && it.right <= LIST_RIGHT && inList(it) && it.text.isNotBlank() }
             .sortedBy { it.top }
         val out = ArrayList<String>()
         var last: GameScreens.Word? = null
