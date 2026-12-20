@@ -82,7 +82,9 @@ class CaptureImagePreview(private val c: Context, private val worker: Executor, 
         box.addView(controls, FrameLayout.LayoutParams(-1, -1))
         box.setOnApplyWindowInsetsListener { _, insets ->
             val keep = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            controls.setPadding(keep.left, keep.top, keep.right, keep.bottom)
+            // The same room at both sides, so ‹ and › sit alike whichever side the camera is on.
+            val side = maxOf(keep.left, keep.right)
+            controls.setPadding(side, keep.top, side, keep.bottom)
             insets
         }
         val bars = arrayListOf<View>(scrim)

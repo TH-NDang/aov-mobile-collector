@@ -61,6 +61,7 @@ class CaptureProgressPanel(
     @Volatile private var signature = ""
     private var epoch = 0
     private var loading = false
+    private var poked = false
     private var hidden = false
     private var shownRun: String? = null
     private var total = 0
@@ -160,7 +161,7 @@ class CaptureProgressPanel(
         // Head: the name, how many photos the run has (or how many are picked), ×.
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(4), 0, dp(2), 0)
         }
         head.addView(Ui.text(c, "Ảnh", 16f, Ui.ink, true).apply { setPadding(dp(12), 0, dp(8), 0) })
         count = Ui.text(c, "", 14f, Ui.muted).apply {
@@ -169,7 +170,10 @@ class CaptureProgressPanel(
         }
         head.addView(count, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(
-            Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng tiến trình ảnh") { if (layout === box) close() },
+            // A full thumb's size, the × drawn as small and at the same place as the side box's.
+            Ui.iconButton(c, R.drawable.ic_panel_close, "Đóng tiến trình ảnh") { if (layout === box) close() }.apply {
+                setPadding(dp(13), dp(13), dp(13), dp(13))
+            },
             LinearLayout.LayoutParams(dp(48), dp(48))
         )
         column.addView(head, LinearLayout.LayoutParams(-1, dp(52)))
@@ -203,6 +207,8 @@ class CaptureProgressPanel(
         }
         status = Ui.text(c, "", 12f, Ui.muted).apply {
             setLines(2)
+            // One line sits level with the button beside it.
+            gravity = Gravity.CENTER_VERTICAL
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(0f, 1f)
             setPadding(dp(2), 0, dp(8), 0)
@@ -253,6 +259,19 @@ class CaptureProgressPanel(
     }
 
     private val tick = Runnable { refresh() }
+
+    /** The status changed: say it now, not at the next tick. */
+    fun poke() {
+        if (layout == null) return
+        val (run, line) = current()
+        if (run == shownRun) statusSnapshot.now(run, line)?.let { status?.text = it }
+        if (loading) {
+            poked = true
+            return
+        }
+        main.removeCallbacks(tick)
+        refresh()
+    }
 
     private fun refresh() {
         if (layout == null || loading) return
@@ -307,7 +326,9 @@ class CaptureProgressPanel(
                         images.forEach { it.recycle() }
                         if (layout != null) refresh()
                     } else {
-                        statusSnapshot.complete(run, details)?.let { status?.text = it }
+                        // A line changed while reading is read again at once; poke() showed it already, not back to the old one.
+                        val stale = current().second != line
+                        if (!stale) statusSnapshot.complete(run, details, line)?.let { status?.text = it }
                         total = all.size
                         // Window removal/rotation may still draw the previous view for another frame.
                         // Let Android release displayed bitmaps after its drawables stop referencing them.
@@ -318,7 +339,8 @@ class CaptureProgressPanel(
                         } else {
                             refreshCount()
                         }
-                        main.postDelayed(tick, 750)
+                        main.postDelayed(tick, if (poked || stale) 0L else 750L)
+                        poked = false
                     }
                 }
             } catch (_: Exception) {
@@ -511,6 +533,10 @@ class CaptureProgressPanel(
     private fun refreshSelection() {
         refreshCount()
         selectButton?.text = if (selecting) "Xong" else "Chọn"
+        // Nothing to pick before a photo is saved.
+        val pickable = selecting || displayed.any { it.state == "saved" }
+        selectButton?.isEnabled = pickable
+        selectButton?.alpha = if (pickable) 1f else .4f
         status?.visibility = if (selecting) View.GONE else View.VISIBLE
         // While picking, the three actions share the foot.
         listOfNotNull(allButton, selectButton, exportButton).forEach {
@@ -550,6 +576,7 @@ class CaptureProgressPanel(
         preview.close()
         epoch++
         main.removeCallbacks(tick)
+        poked = false
         selected.clear()
         selecting = false
         shownRun = null
