@@ -326,7 +326,9 @@ class CaptureProgressPanel(
                         images.forEach { it.recycle() }
                         if (layout != null) refresh()
                     } else {
-                        statusSnapshot.complete(run, details, line)?.let { status?.text = it }
+                        // A line changed while reading is read again at once; poke() showed it already, not back to the old one.
+                        val stale = current().second != line
+                        if (!stale) statusSnapshot.complete(run, details, line)?.let { status?.text = it }
                         total = all.size
                         // Window removal/rotation may still draw the previous view for another frame.
                         // Let Android release displayed bitmaps after its drawables stop referencing them.
@@ -337,7 +339,7 @@ class CaptureProgressPanel(
                         } else {
                             refreshCount()
                         }
-                        main.postDelayed(tick, if (poked) 0L else 750L)
+                        main.postDelayed(tick, if (poked || stale) 0L else 750L)
                         poked = false
                     }
                 }
